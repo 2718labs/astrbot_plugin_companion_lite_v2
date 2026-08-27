@@ -1,22 +1,25 @@
-<div align="center">
-  <img src="logo.png" width="88" alt="CompanionLite V2 Logo" />
-  <h1>CompanionLite V2</h1>
-  <p><strong>让 Bot 记得你如何对待它，并在下一次开口时真正改变距离、投入与语气。</strong></p>
-  <p>面向 AstrBot 私聊场景的轻量情感陪伴与关系演化插件。关系可以从陌生走向熟稔，也会因单向索取、冒犯或边界施压而冷却，并在可靠修复后逐步回暖。</p>
-  <p>
+<p align="center"><img src="logo.png" width="88" alt="CompanionLite V2 Logo" /></p>
+
+<h1 align="center">CompanionLite V2</h1>
+
+<p align="center"><strong>让 Bot 记得你如何对待它，并在下一次开口时真正改变距离、投入与语气。</strong></p>
+
+<p align="center">面向 AstrBot 私聊场景的轻量情感陪伴与关系演化插件。关系可以从陌生走向熟稔，也会因单向索取、冒犯或边界施压而冷却，并在可靠修复后逐步回暖。</p>
+
+<p align="center">
     <a href="https://github.com/AstrBotDevs/AstrBot"><img src="https://img.shields.io/badge/AstrBot-Plugin-5B67F1?style=flat-square" alt="AstrBot Plugin" /></a>
     <a href="https://github.com/2718labs/astrbot_plugin_companion_lite_v2/releases"><img src="https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2F2718labs%2Fastrbot_plugin_companion_lite_v2%2Fmain%2Fmetadata.yaml&query=version&label=release&color=7357D9&style=flat-square" alt="Release" /></a>
     <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2F855A?style=flat-square" alt="MIT License" /></a>
   </p>
-  <p>
+
+<p align="center">
     <a href="#核心能力">核心能力</a> ·
     <a href="#架构一览">架构一览</a> ·
     <a href="#安装与启用">安装使用</a> ·
     <a href="docs/semantic-design.md">语义设计</a> ·
     <a href="CHANGELOG.md">版本变化</a>
   </p>
-</div>
 
 ## 产品定位
 
@@ -195,7 +198,7 @@ python -m ruff check .
 - [astrbot_plugin_polite_silence](https://github.com/KitsuneiMomo/astrbot_plugin_polite_silence)：礼貌性沉默执行端，桥接目标插件。
 - [astrbot_plugin_sylanne](https://github.com/Ayleovelle/astrbot_plugin_sylanne)：实验性的关系演化插件，也是本插件桥接接管方式的参考实现。
 
-<div align="center">
+<p align="center">
   <a href="https://github.com/AstrBotDevs/AstrBot">AstrBot Plugin</a> ·
   <a href="LICENSE">MIT License</a>
-</div>
+</p>
