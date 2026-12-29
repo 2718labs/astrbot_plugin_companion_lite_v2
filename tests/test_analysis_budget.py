@@ -126,3 +126,107 @@ def test_fast_next_turn_does_not_cancel_or_reissue_slow_analysis(tmp_path, monke
         await plugin.terminate()
 
     asyncio.run(run())
+
+@pytest.mark.parametrize("kind", ["light", "deep", "severe", "provider_lookup"])
+def test_rapid_off_on_cannot_resume_an_old_analysis(tmp_path, monkeypatch, kind):
+    plugin = create(tmp_path, monkeypatch, "observe")
+    entered, release = asyncio.Event(), asyncio.Event()
+    sent = []
+
+    async def provider_chat(**kwargs):
+        sent.append(kwargs)
+        return NS(completion_text='{"signal":"none","confidence":"high"}')
+
+    async def lookup(_umo):
+        entered.set()
+        await release.wait()
+        return NS(text_chat=provider_chat)
+
+    async def model(**kwargs):
+        if kind == "deep" and kwargs["system_prompt"].startswith("[light"):
+            return '{"signal":"none","confidence":"high"}'
+        entered.set()
+        await release.wait()
+        return json.dumps({"signal":"coercion" if kind == "severe" else "one_sided",
+                           "severity":"extreme", "pattern":"one_sided", "evidence_round":2, "confidence":"high"})
+
+    async def run():
+        await plugin.initialize()
+        if kind == "provider_lookup":
+            plugin.context.get_using_provider_async = lookup
+        else:
+            plugin.reflection.request_func = model
+        if kind == "severe":
+            event = FakeEvent("1")
+            event.get_message_str = lambda: "你必须服从"
+            pending = asyncio.create_task(plugin.inject_companion_context(event, NS()))
+        else:
+            n = 6 if kind == "deep" else 2
+            for i in range(1, n):
+                await turn(plugin, i)
+            pending = asyncio.create_task(turn(plugin, n))
+        await asyncio.wait_for(entered.wait(), timeout=2)
+        try:
+            await asyncio.wait_for(plugin.webui.set_user_enabled(UID, False), timeout=1)
+            await plugin.webui.set_user_enabled(UID, True)
+        finally:
+            release.set()
+        await pending
+        state = await plugin._load_state(UID)
+        assert not sent
+        assert state.last_analysis_status != "running"
+        assert not state.active_issue and not state.light_guidance
+        assert (state.trust, state.affinity) == (50, 0)
+        if kind == "severe":
+            assert not plugin.storage.get_recent_messages(UID)
+        await plugin.terminate()
+
+    asyncio.run(run())
+
+
+def test_120_round_recovery_through_actual_hooks_and_analysis_parser(tmp_path, monkeypatch):
+    pl = create(tmp_path, monkeypatch)
+    calls = []
+    n = 0
+
+    async def evidence(**kwargs):
+        kind = kwargs["system_prompt"].split("-")[0].lstrip("[")
+        calls.append((kind, n))
+        if kind == "severe":
+            return '{"signal":"coercion","severity":"extreme","confidence":"high","evidence":"当面强迫对方服从"}'
+        if kind == "light":
+            if n in (2, 4):
+                assert '"issue_round":1' in kwargs["prompt"].replace(" ", "")
+                return json.dumps({"signal":"repair","confidence":"high","evidence_round":n,"issue_round":1})
+            return '{"signal":"none","confidence":"high"}'
+        return json.dumps({"pattern":"none","confidence":"high","evidence_round":n,
+                           "trust_change":"up_small","affinity_change":"up_small","familiarity_change":"small"})
+
+    async def run():
+        nonlocal n
+        pl.reflection.request_func = evidence
+        await pl.initialize()
+        for n in range(1, 121):
+            event = FakeEvent(str(n))
+            text = {1: "你必须服从", 2: "刚才我在强迫你，我收回那句话。",
+                    4: "按你说的，那部分我自己做了，不再推给你。"}.get(n, "试过了，和你的判断一样。")
+            event.get_message_str = lambda text=text: text
+            await pl.inject_companion_context(event, NS(prompt=text, system_prompt=""))
+            await pl.capture_llm_response(event, NS(completion_text="听到了。"))
+            task = pl.reflection_service.tasks.get(UID)
+            if task:
+                await task
+            state = await pl._load_state(UID)
+            if n == 1:
+                assert state.posture == "disengaged" and state.active_issue.evidence_round == 1
+            if n == 2:
+                assert state.posture == "guarded" and state.active_issue.phase == "repairing"
+            if n in (4, 6):
+                assert state.posture == "reserved" and state.active_issue is None
+            if n >= 12:
+                assert state.posture == "normal" and state.active_issue is None
+        assert (state.round_sequence, state.trust, state.affinity, state.familiarity) == (120, 80, 30, 40)
+        assert calls == [("severe", 1), *(("deep" if i % 6 == 0 else "light", i) for i in range(2, 121, 2))]
+        await pl.terminate()
+
+    asyncio.run(run())

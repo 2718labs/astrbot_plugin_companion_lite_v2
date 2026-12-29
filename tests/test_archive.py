@@ -113,3 +113,50 @@ def test_reading_unknown_session_never_creates_profile(seeded):
     request.data["user_id"] = "new"
     assert asyncio.run(pl.webui.api_state())["error"] == "unknown_umo"
     assert not pl.storage.has_state("new")
+
+def test_disable_interrupts_preview_after_one_in_flight_call(seeded):
+    pl, _, calls = seeded
+    entered, release = asyncio.Event(), asyncio.Event()
+    original = pl.reflection.request_func
+
+    async def slow(**kwargs):
+        entered.set()
+        await release.wait()
+        return await original(**kwargs)
+
+    async def run():
+        pl.reflection.request_func = slow
+        revision = pl.webui.profile_revision("demo")
+        task = asyncio.create_task(pl.webui.rebuild_profile("demo", expected_revision=revision, preview=True))
+        await asyncio.wait_for(entered.wait(), timeout=2)
+        try:
+            await asyncio.wait_for(pl.webui.set_user_enabled("demo", False), timeout=1)
+            assert not pl.storage.is_user_enabled("demo")
+            await pl.webui.set_user_enabled("demo", True)
+        finally:
+            release.set()
+        assert pl.webui.profile_revision("demo") != revision
+        assert (await task)[:2] == (False, "profile_changed")
+        assert len(calls) == 1
+        assert pl.storage.get_state("demo")["trust"] == 80
+
+    asyncio.run(run())
+
+
+def test_profile_confirmation_cannot_repeat_even_if_system_clock_stalls(seeded, monkeypatch):
+    pl, request, _ = seeded
+    from astrbot_plugin_companion_lite_v2.core import storage
+
+    monkeypatch.setattr(storage, "time", NS(time=lambda: 1234567890.0))
+
+    async def run():
+        assert await pl.webui.reset_user("demo")
+        request.data["profile_revision"] = pl.webui.profile_revision("demo")
+        assert (await pl.webui.api_reset())["ok"]
+        assert (await pl.webui.api_reset())["error"] == "profile_changed"
+        _, rev = pl.storage.get_state_record("demo")
+        same = pl.storage.get_state("demo")
+        assert pl.storage.replace_state_if_revision("demo", rev, same)
+        assert not pl.storage.replace_state_if_revision("demo", rev, same)
+
+    asyncio.run(run())

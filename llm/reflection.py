@@ -152,6 +152,7 @@ class RelationshipReflection:
             prompt=prompt,
             system_prompt=SEVERE_SYSTEM_PROMPT,
             provider_id=self.provider_id,
+            profile_id=state.user_id,
             timeout_seconds=5,
         )
         result = _normalize_call_result(call)
@@ -195,6 +196,7 @@ class RelationshipReflection:
             prompt=prompt,
             system_prompt=LIGHT_SYSTEM_PROMPT,
             provider_id=self.provider_id,
+            profile_id=state.user_id,
             timeout_seconds=45,
         )
         result = _normalize_call_result(call)
@@ -240,6 +242,7 @@ class RelationshipReflection:
             prompt=prompt,
             system_prompt=system_prompt,
             provider_id=self.provider_id,
+            profile_id=state.user_id,
             timeout_seconds=45,
         )
         result = _normalize_call_result(call)

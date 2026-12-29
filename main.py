@@ -145,11 +145,15 @@ class CompanionLiteV2Plugin(Star):
         system_prompt: str = "",
         provider_id: str = "",
         timeout_seconds: int = 45,
+        profile_id: str = "",
     ) -> LLMCallResult:
         """按 provider 偏好调用分析模型，统一收敛为 LLMCallResult。"""
         try:
             if not self.plugin_config.enable_message_capture:
                 return LLMCallResult(error="capture_disabled")
+            setting = self.storage.window_setting(profile_id) if profile_id else None
+            if setting and not setting[0]:
+                return LLMCallResult(error="umo_disabled")
             if provider_id:
                 provider = self.context.get_provider_by_id(provider_id)
                 if provider is None:
@@ -159,6 +163,9 @@ class CompanionLiteV2Plugin(Star):
                 provider = await using(None) if callable(using) else self.context.get_using_provider(None)
             if provider is None:
                 return LLMCallResult(error="provider_unavailable")
+            # 异步选模型期间可能已经关闭了这个私聊窗口。标识只作本地校验，不传给模型。
+            if setting and self.storage.window_setting(profile_id) != setting:
+                return LLMCallResult(error="umo_disabled")
             async with asyncio.timeout(max(1, int(timeout_seconds))):
                 response = await provider.text_chat(prompt=prompt, system_prompt=system_prompt, contexts=[])
             usage = getattr(response, "usage", None)
@@ -367,7 +374,20 @@ class CompanionLiteV2Plugin(Star):
             state.severe_last_message_hash = candidate.message_hash
             trace["confirmation_called"] = True
             self._save_state(state)
-            outcome = await self.reflection.analyze_severe(state, text)
+            setting = self.storage.window_setting(user_id)
+
+        # 网络等待不持有写锁。返回时只对仍在处理的这一条消息应用裁决。
+        outcome = await self.reflection.analyze_severe(state, text)
+        async with self._response_lock(user_id):
+            if not self.can_analyze(user_id) or self.storage.window_setting(user_id) != setting:
+                return
+            if interaction_key:
+                pending = self.storage.get_pending_interaction(interaction_key)
+                if not pending or pending["user_id"] != user_id or pending["status"] != "pending":
+                    return
+            state = await self._load_state(user_id)
+            next_round = state.round_sequence + 1
+            trace["target_round"] = next_round
             trace["analysis"] = outcome.trace
             if outcome.value is None:
                 trace["skip_reason"] = outcome.trace.get("error") or "invalid_result"
@@ -424,6 +444,10 @@ class CompanionLiteV2Plugin(Star):
         async with self._response_lock(user_id):
             if not self.storage.is_user_enabled(user_id):
                 return
+            if capture:
+                pending = self.storage.get_pending_interaction(self._interaction_key(event, user_id))
+                if not pending or pending["user_id"] != user_id or pending["status"] != "pending":
+                    return
             state = await self._load_state(user_id)
             relationship_role = self.persona.relationship_role(state, persona_resolution)
             compiled = self.context_builder.build(

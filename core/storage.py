@@ -191,7 +191,7 @@ class Storage:
                 VALUES(?,?,?)
                 ON CONFLICT(user_id) DO UPDATE SET
                     state_json=excluded.state_json,
-                    updated_at=excluded.updated_at
+                    updated_at=MAX(excluded.updated_at, companion_state.updated_at + 0.000001)
                 """,
                 (user_id, payload, time.time()),
             )
@@ -202,15 +202,18 @@ class Storage:
             row = self._connection.execute("SELECT 1 FROM companion_state WHERE user_id=?", (user_id,)).fetchone()
         return row is not None
 
-    def is_user_enabled(self, user_id: str) -> bool:
-        """查询 UMO 开关；无设置记录时视为启用（默认开启）。"""
+    def window_setting(self, user_id: str) -> tuple[bool, float]:
+        """按真实私聊窗口取得开关与版本；快速关停再开启也使在途结果失效。"""
         with self._lock:
             row = self._connection.execute(
-                """SELECT enabled FROM companion_umo_settings
+                """SELECT enabled, updated_at FROM companion_umo_settings
                 WHERE user_id=COALESCE((SELECT umo FROM companion_profile WHERE profile_id=?), ?)""",
                 (user_id, user_id),
             ).fetchone()
-        return row is None or bool(row["enabled"])
+        return (True, 0.0) if row is None else (bool(row["enabled"]), row["updated_at"])
+
+    def is_user_enabled(self, user_id: str) -> bool:
+        return self.window_setting(user_id)[0]
 
     def set_user_enabled(self, user_id: str, enabled: bool) -> None:
         """在单个事务中更新 UMO 开关；关闭时同步清除该用户全部 pending 交互，失败回滚并 re-raise。"""
@@ -226,7 +229,8 @@ class Storage:
                     VALUES(?,?,?)
                     ON CONFLICT(user_id) DO UPDATE SET
                         enabled=excluded.enabled,
-                        updated_at=excluded.updated_at
+                        updated_at=MAX(excluded.updated_at, companion_umo_settings.updated_at + 0.000001)
+                    WHERE companion_umo_settings.enabled != excluded.enabled
                     """,
                     (user_id, int(enabled), now),
                 )
@@ -358,7 +362,7 @@ class Storage:
             result = self._connection.execute(
                 """
                 UPDATE companion_state
-                SET state_json=?, updated_at=?
+                SET state_json=?, updated_at=MAX(?, updated_at + 0.000001)
                 WHERE user_id=? AND updated_at=?
                 """,
                 (payload, time.time(), user_id, expected_updated_at),
@@ -707,15 +711,20 @@ class Storage:
                 raise
         return len(keys)
 
-    def reset_user(self, user_id: str, *, keep_unassigned_bonds: bool = False) -> None:
-        """在单个事务中清除该用户的全部数据（消息、pending、状态、绑定），失败回滚并 re-raise。"""
+    def reset_user(
+        self, user_id: str, *, keep_unassigned_bonds: bool = False, initial_state: dict[str, Any] | None = None
+    ) -> None:
+        """清除本档案的消息、状态和对应绑定；若保留空档，原子写入新版本。"""
         with self._lock:
             cursor = self._connection.cursor()
             try:
                 cursor.execute("BEGIN IMMEDIATE")
                 cursor.execute("DELETE FROM message_buffer WHERE user_id=?", (user_id,))
                 cursor.execute("DELETE FROM pending_interaction WHERE user_id=?", (user_id,))
-                cursor.execute("DELETE FROM companion_state WHERE user_id=?", (user_id,))
+                if initial_state is None:
+                    cursor.execute("DELETE FROM companion_state WHERE user_id=?", (user_id,))
+                else:
+                    self.save_state(user_id, initial_state)
                 umo, persona = self.profile_owner(user_id)
                 if persona:
                     cursor.execute("DELETE FROM companion_bond WHERE user_id=? AND persona_id=?", (umo, persona))

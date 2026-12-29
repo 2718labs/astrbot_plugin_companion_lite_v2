@@ -205,7 +205,8 @@ class WebUIController:
         _, owner = storage.profile_owner(user_id)
         bond = storage.get_bond(owner)
         bound_at = bond["bound_at"] if bond else 0
-        return f"{user_id}/{updated_at}/{count}/{last_id}/{bound_at}/{int(storage.is_user_enabled(user_id))}/{owner}"
+        enabled, switched_at = storage.window_setting(user_id)
+        return f"{user_id}/{updated_at}/{count}/{last_id}/{bound_at}/{int(enabled)}/{switched_at}/{owner}"
 
     @staticmethod
     async def _action_body() -> dict:
@@ -382,18 +383,26 @@ class WebUIController:
         return str(body.get("user_id", "") or "").strip()
 
     async def set_user_enabled(self, user_id: str, enabled: bool) -> dict[str, Any]:
-        """按 UMO 启停处理，关闭时清空其反思队列与运行时人格。"""
-        if not self.plugin.storage.has_state(user_id):
-            return {"ok": False, "error": "unknown_umo", "user_id": user_id}
-        async with self.plugin._analysis_lock(user_id), self.plugin._response_lock(user_id):
+        """关闭不等分析锁。先清除在途交互，再使旧窗口的队列与预览失效。"""
+        storage = self.plugin.storage
+        async with self.plugin._response_lock(user_id):
+            if not storage.has_state(user_id):
+                return {"ok": False, "error": "unknown_umo", "user_id": user_id}
+            storage.set_user_enabled(user_id, enabled)
             if not enabled:
-                for profile in self.plugin.storage.window_profiles(user_id):
-                    queue = self.plugin.reflection_service.queues.pop(profile, None)
+                for profile in storage.window_profiles(user_id):
+                    # worker 可能仍持有队列引用；快速重启时继续向同一队列追加。
+                    queue = self.plugin.reflection_service.queues.get(profile)
                     if queue is not None:
                         queue.clear()
                     self.plugin._persona_by_user.pop(profile, None)
                     self._previews.pop(profile, None)
-            self.plugin.storage.set_user_enabled(user_id, enabled)
+                    if storage.has_state(profile):
+                        state = await self.plugin._load_state(profile)
+                        if state.last_analysis_status == "running":
+                            state.last_analysis_status = "interrupted"
+                            state.last_analysis_note = "窗口已关闭，不再采用本次分析结果。"
+                            self.plugin._save_state(state)
         return {
             "ok": True,
             "user_id": user_id,
@@ -413,8 +422,11 @@ class WebUIController:
             self._previews.pop(user_id, None)
             before_messages, _ = self.plugin.storage.get_message_revision(user_id)
             before_rounds = self.plugin.storage.get_max_completed_round(user_id)
-            self.plugin.storage.reset_user(user_id, keep_unassigned_bonds=self.plugin.persona.scoped)
-            self.plugin._save_state(RelationshipState(user_id=user_id))
+            self.plugin.storage.reset_user(
+                user_id,
+                keep_unassigned_bonds=self.plugin.persona.scoped,
+                initial_state=RelationshipState(user_id=user_id).to_dict(),
+            )
             return {"messages_deleted": before_messages, "rounds_deleted": before_rounds}
 
     async def reset_response(self, user_id: str):
@@ -542,7 +554,7 @@ class WebUIController:
                         target_round,
                         is_bonded=relationship_role == "bonded",
                     )
-                    signal = outcome.value.pattern
+                    signal = decision.get("pattern", "none")
                     confidence = outcome.value.confidence
                 else:
                     decision = apply_light_evidence(
@@ -551,7 +563,7 @@ class WebUIController:
                         target_round,
                         is_bonded=relationship_role == "bonded",
                     )
-                    signal = outcome.value.signal
+                    signal = decision.get("signal", "none")
                     confidence = outcome.value.confidence
                     rebuilt.remember_light_analysis(
                         LightAnalysisRecord(
@@ -581,7 +593,7 @@ class WebUIController:
 
             rebuilt.round_sequence = max_round
             rebuilt.last_analysis_kind = "rebuild"
-            rebuilt.last_analysis_round = max_round
+            rebuilt.last_analysis_round = targets[-1]
             rebuilt.last_analysis_status = "applied"
             rebuilt.last_analysis_signal = signal
             rebuilt.last_analysis_confidence = confidence
@@ -590,7 +602,7 @@ class WebUIController:
             rebuilt.last_analysis_trace = {
                 **last_model_trace,
                 "kind": "rebuild",
-                "operation_version": "rebuild-v1",
+                "operation_version": "rebuild-v2",
                 "steps": steps[-6:],
                 "code_decision": {
                     "message_count": self.plugin.storage.get_message_revision(user_id)[0],

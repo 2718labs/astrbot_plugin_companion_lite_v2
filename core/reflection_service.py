@@ -74,7 +74,10 @@ class ReflectionService:
 
     async def perform(self, user_id: str, target_round: int, kind: str, *, manual: bool = False) -> bool:
         """在分析锁内执行一轮反思。"""
+        setting = self.plugin.storage.window_setting(user_id)
         async with self.plugin._analysis_lock(user_id):
+            if not setting[0] or self.plugin.storage.window_setting(user_id) != setting:
+                return False
             return await self.perform_locked(user_id, target_round, kind, manual=manual)
 
     async def ensure_latest_before_context(self, user_id: str) -> bool:
@@ -274,10 +277,11 @@ class ReflectionService:
 
     async def perform_locked(self, user_id: str, target_round: int, kind: str, *, manual: bool = False) -> bool:
         """执行单轮反思：准备输入、标记运行、调模型并应用结果。"""
+        setting = self.plugin.storage.window_setting(user_id)
         messages, relationship_role, already_done = await self._prepare(user_id, target_round, kind, manual=manual)
         if already_done:
             return True
-        if not messages:
+        if not messages or self.plugin.storage.window_setting(user_id) != setting:
             return False
         state = await self._mark_running(user_id, target_round, kind)
         if kind == "light":
@@ -294,4 +298,6 @@ class ReflectionService:
                 persona_prompt=self.plugin._persona_by_user.get(user_id, ""),
                 relationship_role=relationship_role,
             )
+        if self.plugin.storage.window_setting(user_id) != setting or not self.plugin.can_analyze(user_id):
+            return False
         return await self._apply_outcome(user_id, target_round, kind, outcome, relationship_role)

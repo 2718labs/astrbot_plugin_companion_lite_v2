@@ -463,7 +463,8 @@ def test_next_request_waits_for_due_light_analysis_before_context(tmp_path, monk
         return request, state
 
     request, state = asyncio.run(run())
-    assert "本轮若仍是新的知识请求或任务，直接拒绝" in request.prompt
+    assert "同一件事可接着谈" in request.prompt
+    assert "直接拒绝" not in request.prompt
     assert state.light_analysis_history[-1].source_round == 4
 
 
@@ -1133,7 +1134,9 @@ def test_observe_rebuild_preserves_messages_and_replaces_profile_atomically(tmp_
         "noticed",
     )
     assert before_messages == after_messages
-    assert rebuilt.last_analysis_trace["operation_version"] == "rebuild-v1"
+    assert rebuilt.last_analysis_trace["operation_version"] == "rebuild-v2"
+    assert rebuilt.last_analysis_trace["code_decision"]["first_round"] == 1
+    assert rebuilt.last_analysis_trace["code_decision"]["analysis_calls"] == 3
     assert rebuilt.last_analysis_trace["prompt_version"] == "test-deep"
     assert rebuilt.last_analysis_trace["prompt_chars"] == 321
     assert rebuilt.last_analysis_trace["usage"]["input_cached"] == 90
