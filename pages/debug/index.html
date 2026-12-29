@@ -7,511 +7,254 @@
   <style>
     :root {
       color-scheme: light dark;
-      --bg: #f3f0ea;
-      --panel: #fdfbf7;
-      --panel-solid: #fffefb;
-      --text: #302d2a;
-      --muted: #736b60;
-      --line: #e4ded3;
-      --line-strong: #cfc4b5;
-      --accent: #79502f;
-      --bookmark: #3e594a;
-      --marked: #edf0e9;
-      --accent-2: #b08258;
-      --accent-soft: #f2eadf;
-      --success: #406453;
-      --success-soft: rgba(77, 104, 93, .075);
-      --warning: #955318;
-      --warning-soft: rgba(178, 106, 19, .11);
-      --danger: #a23949;
-      --danger-soft: rgba(188, 72, 88, .1);
-      --shadow: 0 4px 18px rgba(28, 47, 35, .035);
-      --shadow-soft: 0 2px 8px rgba(28, 47, 35, .025);
+      --bg: #f5f4f7;
+      --paper: #fffefa;
+      --panel: #fff;
+      --panel-solid: #fff;
+      --text: #282538;
+      --muted: #67657b;
+      --line: #e7e4ee;
+      --line-strong: #d4cede;
+      --accent: #6248a0;
+      --accent-2: #8d79bc;
+      --accent-soft: #f2eefb;
+      --accent-ink: #fff;
+      --bookmark: #3d594e;
+      --metric-1: #7361b6;
+      --metric-2: #6084b5;
+      --metric-3: #bf788b;
+      --success: #37644d;
+      --success-soft: #e5f0e8;
+      --warning: #995711;
+      --warning-soft: #fff1da;
+      --danger: #ae394f;
+      --danger-soft: #fff0f2;
+      --wash: #f7f6fa;
+      --shadow: 0 2px 6px rgba(39, 32, 71, .035);
+      --sky: rgba(128, 100, 192, .09);
+      --sun: rgba(222, 163, 106, .08);
+      --gap: clamp(12px, 1.25vw, 20px);
+      --inset: clamp(18px, 1.6vw, 26px);
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #1c1c20;
-        --panel: #252529;
-        --panel-solid: #2d2d32;
-        --text: #f0eae2;
-        --muted: #b8b1a7;
-        --line: #403e42;
-        --line-strong: #625b53;
-        --accent: #e3ba8b;
-        --bookmark: #b5cbb5;
-        --marked: #303a34;
-        --accent-2: #ae8a63;
-        --accent-soft: #3a322e;
-        --success: #acc3b3;
-        --success-soft: rgba(167, 199, 179, .075);
-        --warning: #efb263;
-        --warning-soft: rgba(239, 178, 99, .12);
-        --danger: #f08a98;
-        --danger-soft: rgba(240, 138, 152, .12);
+        --bg: #16161f;
+        --paper: #22212c;
+        --panel: #20212b;
+        --panel-solid: #272834;
+        --text: #f1eff8;
+        --muted: #bbb7cd;
+        --line: #38394a;
+        --line-strong: #545469;
+        --accent: #c3afff;
+        --accent-2: #9d8bc7;
+        --accent-soft: #342f4b;
+        --accent-ink: #241b38;
+        --bookmark: #a5c6b2;
+        --metric-1: #b296ef;
+        --metric-2: #92b9e9;
+        --metric-3: #df98af;
+        --success: #a3cdb5;
+        --success-soft: #293a34;
+        --warning: #f7c57e;
+        --warning-soft: #443323;
+        --danger: #ff9dab;
+        --danger-soft: #462a37;
+        --wash: #282835;
         --shadow: none;
-        --shadow-soft: none;
+        --sun: rgba(102, 106, 180, .08);
       }
     }
     * { box-sizing: border-box; }
     body {
-      margin: 0;
-      min-height: 100vh;
-      color: var(--text);
-      background: var(--bg);
-      font: 14px/1.55 ui-sans-serif, system-ui, "Microsoft YaHei", sans-serif;
+      margin: 0; min-height: 100vh; color: var(--text);
+      background: radial-gradient(ellipse 720px 390px at 0 0, var(--sky), transparent),
+        radial-gradient(ellipse 780px 380px at 100% 0, var(--sun), transparent), var(--bg);
+      font: 14px/1.55 system-ui, "Microsoft YaHei", sans-serif;
+      font-variant-numeric: tabular-nums;
     }
-    .shell { width: min(1240px, calc(100% - 48px)); margin: 0 auto; padding: 32px 0 56px; }
-    header {
-      display: flex; align-items: center; justify-content: space-between; gap: 18px;
-      margin-bottom: 18px; padding: 2px 2px 0;
+    h1, h2, h3, p { margin: 0; }
+    h2 { font-size: 18px; line-height: 1.5; }
+    h3 { font-size: 15px; }
+    button, input, select {
+      font: inherit; font-size: 13px; color: var(--text); background: var(--panel-solid);
+      min-width: 0; min-height: 36px; padding: 0 12px;
+      border: 1px solid var(--line-strong); border-radius: 7px;
     }
-    h1, h2, p { margin: 0; }
-    h1 { font: 600 clamp(25px, 3vw, 34px)/1.35 "Microsoft YaHei", sans-serif; letter-spacing: -.045em; }
-    h2 { margin-bottom: 13px; font-size: 15px; letter-spacing: -.01em; }
-    .subtitle, .muted { color: var(--muted); }
-    .subtitle {
-      display: flex; align-items: center; gap: 8px; margin-bottom: 5px;
-      font-size: 11px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase;
-    }
-    .product-mark {
-      display: inline-grid; place-items: center; min-width: 42px; height: 22px;
-      padding: 0 8px; border: 1px solid var(--line-strong);
-      border-radius: 7px; color: var(--accent); background: var(--accent-soft);
-      font-size: 10px; letter-spacing: .08em;
-    }
-    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
-    .view-tabs {
-      display: inline-flex; gap: 4px; margin: 0 0 16px; padding: 4px;
-      border: 1px solid var(--line); border-radius: 13px;
-      background: rgba(100, 110, 140, .055);
-    }
-    .view-tab {
-      min-height: 34px; padding: 0 14px; border-color: transparent;
-      border-radius: 9px; color: var(--muted); background: transparent;
-      box-shadow: none;
-    }
-    .view-tab:hover { border-color: transparent; background: var(--panel); box-shadow: none; }
-    .view-tab[aria-selected="true"] {
-      color: var(--text); background: var(--panel-solid);
-      box-shadow: 0 3px 10px rgba(34, 43, 70, .08);
-    }
-    .view-tab:focus-visible { outline: 3px solid var(--accent-soft); border-color: var(--accent); }
-    .live {
-      display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px;
-      border: 1px solid var(--line); border-radius: 999px;
-      color: var(--muted); background: var(--panel); font-size: 12px;
-    }
-    .live::before {
-      content: ""; width: 7px; height: 7px; border-radius: 50%;
-      background: var(--bookmark); box-shadow: 0 0 0 4px var(--marked);
-    }
-    .live.paused::before {
-      background: #8993a1; box-shadow: 0 0 0 4px rgba(137, 147, 161, .14);
-    }
-    .bridge-badge {
-      display: inline-flex; align-items: center; padding: 7px 10px;
-      border: 1px solid var(--line); border-radius: 999px;
-      color: var(--muted); background: var(--panel); font-size: 12px; white-space: nowrap;
-    }
-    .bridge-badge.tone-ok {
-      color: var(--success); border-color: var(--line-strong); background: var(--success-soft);
-    }
-    .bridge-badge.tone-warn {
-      color: var(--warning); border-color: rgba(178, 106, 19, .35); background: rgba(178, 106, 19, .08);
-    }
-    .bridge-badge[hidden] { display: none; }
-    input, button {
-      min-height: 38px; border: 1px solid var(--line); border-radius: 10px;
-      color: var(--text); background: var(--panel); font: inherit;
-      transition: border-color .16s ease, background .16s ease, transform .16s ease, box-shadow .16s ease;
-    }
-    input { width: 100%; padding: 0 12px; }
-    input:focus { border-color: var(--accent); outline: 3px solid var(--accent-soft); }
-    button { padding: 0 14px; cursor: pointer; font-weight: 700; }
-    button:hover { border-color: var(--accent); box-shadow: var(--shadow-soft); }
-    button:active { transform: translateY(1px); }
+    button, select, summary { cursor: pointer; }
+    button { font-weight: 550; }
+    button:disabled { opacity: .47; cursor: not-allowed; }
+    button:not(:disabled):hover, select:hover, input:hover { border-color: var(--accent); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    input { width: 100%; }
+    input::placeholder { color: var(--muted); }
     button.danger { color: var(--danger); }
-    button:disabled { cursor: not-allowed; opacity: .55; }
-    .switch {
-      position: relative; width: 54px; min-width: 54px; height: 32px;
-      min-height: 32px; padding: 0; border: 0; border-radius: 999px;
-      background: #8993a1; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .09);
-      transition: background .2s ease, box-shadow .2s ease;
-    }
-    .switch::after {
-      content: ""; position: absolute; top: 3px; left: 3px;
-      width: 26px; height: 26px; border-radius: 50%; background: #fff;
-      box-shadow: 0 2px 7px rgba(0, 0, 0, .28);
-      transition: transform .2s cubic-bezier(.2, .8, .2, 1);
-    }
-    .switch[aria-checked="true"] {
-      background: var(--bookmark); box-shadow: 0 0 0 4px var(--marked);
-    }
-    .switch[aria-checked="true"]::after { transform: translateX(22px); }
-    .switch.compact {
-      width: 46px; min-width: 46px; height: 28px; min-height: 28px;
-    }
-    .switch.compact::after { width: 22px; height: 22px; }
-    .switch.compact[aria-checked="true"]::after { transform: translateX(18px); }
-    .switch:hover { border: 0; filter: brightness(1.04); }
-    .switch:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-    .switch[aria-busy="true"] { cursor: wait; opacity: .62; }
-    .notice {
-      display: none; margin-bottom: 14px; padding: 10px 13px;
-      border: 1px solid var(--danger); border-radius: 12px;
-      color: var(--danger); background: var(--danger-soft);
-    }
-    .notice.show { display: block; }
-    button:focus-visible, select:focus-visible, summary:focus-visible {
-      outline: 2px solid var(--accent); outline-offset: 3px;
-    }
+    button.danger:hover { background: var(--danger-soft); border-color: var(--danger); }
+    svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .muted, .subhead, .semantic-note { font-size: 13px; color: var(--muted); }
+    .subhead, .semantic-note { margin-top: 5px; }
     .section-kicker { display: none; }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { transition: none !important; }
+    .shell { width: min(1536px, calc(100% - clamp(32px, 4vw, 68px))); margin: 0 auto; padding-bottom: 40px; }
+    header {
+      display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 18px;
+      min-height: 72px; margin-bottom: var(--gap); border-bottom: 1px solid var(--line-strong);
     }
-    .workspace {
-      display: grid; grid-template-columns: 292px minmax(0, 1fr);
-      align-items: start; gap: 16px;
+    .brand, .toolbar, .view-tabs, .view-tab, .live, #refresh, .section-head, .identity,
+    .identity-main, .actions, .quick-nav, .session-card-head, .management-toggle-cell, .bridge-control-row {
+      display: flex; align-items: center; gap: 10px;
     }
+    .brand { gap: 16px; white-space: nowrap; }
+    .wordmark { font: 700 27px/1 Georgia, "Times New Roman", serif; letter-spacing: -.05em; color: var(--text); }
+    .wordmark i { color: var(--accent); font-weight: 600; }
+    .wordmark sup { vertical-align: .9em; margin-left: 2px; font: 650 11px/1 system-ui; color: var(--accent); }
+    h1 { border-left: 1px solid var(--line-strong); padding-left: 15px; font-size: 16px; }
+    .view-tabs { gap: 26px; align-self: stretch; }
+    .view-tab {
+      position: relative; justify-content: center; height: 100%; padding: 0 6px;
+      font-size: 15px; border: 0; background: transparent; color: var(--muted); white-space: nowrap;
+    }
+    .view-tab:hover, .view-tab[aria-selected="true"] { color: var(--accent); }
+    .view-tab[aria-selected="true"]::after {
+      content: ""; position: absolute; inset: auto 0 -1px; height: 3px; background: var(--accent); border-radius: 3px 3px 0 0;
+    }
+    .toolbar { justify-self: end; gap: 18px; }
+    .live { font-size: 13px; color: var(--muted); white-space: nowrap; }
+    .live::before {
+      content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 4px var(--success-soft);
+    }
+    .live.paused::before { background: var(--warning); box-shadow: 0 0 0 4px var(--warning-soft); }
+    #refresh { gap: 7px; justify-content: center; }
+    .notice { display: none; margin: 0 0 14px; padding: 10px 14px; border-radius: 8px; background: var(--danger-soft); color: var(--danger); overflow-wrap: anywhere; }
+    .notice.show { display: block; }
+    .panel {
+      min-width: 0; padding: var(--inset); border: 1px solid var(--line); border-radius: 12px;
+      background: var(--panel); box-shadow: var(--shadow); overflow-wrap: anywhere;
+    }
+    .inspector { position: relative; }
+    .inspector::before {
+      content: ""; position: absolute; top: 0; left: var(--inset); height: 2px; width: 32px; background: var(--accent);
+    }
+    .workspace, .grid, .management-view { display: grid; gap: var(--gap); align-items: start; }
+    .workspace { grid-template-columns: clamp(226px, 18.5vw, 270px) minmax(0, 1fr); }
+    #dashboard { min-width: 0; container: dashboard / inline-size; }
+    .grid { grid-template-columns: minmax(0, 1.36fr) minmax(335px, 1fr); }
+    .wide { grid-column: 1 / -1; }
     .roster {
-      position: sticky; top: 14px; max-height: calc(100vh - 28px); overflow: hidden;
-      padding: 14px; border: 1px solid var(--line); border-radius: 18px;
-      background: var(--panel); box-shadow: var(--shadow);
-      backdrop-filter: blur(18px);
+      position: sticky; top: 12px; display: flex; flex-direction: column;
+      max-height: calc(100vh - 24px); padding: 16px 12px 12px;
     }
-    .roster-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .roster-head h2 { margin: 0; }
-    .count {
-      min-width: 24px; padding: 1px 7px; border-radius: 99px;
-      color: var(--accent); background: var(--accent-soft); text-align: center; font-weight: 750;
-    }
-    .roster input { margin: 10px 0; }
-    .roster-list {
-      display: grid; gap: 7px; max-height: calc(100vh - 145px);
-      overflow: auto; padding-right: 2px;
-    }
+    .roster h2 { padding: 0 4px; font-size: 16px; }
+    .count { margin-left: 6px; color: var(--muted); font: 500 13px/1 system-ui; }
+    .search { position: relative; display: block; min-width: 0; }
+    .search-icon { position: absolute; left: 10px; top: calc(50% - 8px); color: var(--muted); pointer-events: none; }
+    .search input { padding-left: 33px; }
+    .roster .search { margin: 12px 2px 10px; }
+    .roster-list { display: grid; grid-auto-rows: max-content; gap: 4px; overflow: auto; padding: 3px; }
     .profile-card {
-      display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 10px;
-      min-height: unset; padding: 10px; border-color: transparent; border-radius: 12px;
-      background: transparent; text-align: left; font-weight: 400;
+      display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 11px;
+      padding: 11px 10px; text-align: left; font-weight: 400; background: transparent; border: 0; border-radius: 8px;
     }
-    .profile-card:hover { background: var(--accent-soft); }
-    .profile-card.active {
-      border-color: transparent; background: var(--marked);
-      box-shadow: inset 3px 0 var(--bookmark);
-    }
-    .profile-card.active .avatar { background: var(--bookmark); color: var(--panel-solid); border-color: transparent; }
-    .profile-card.active .pill { color: var(--bookmark); background: var(--panel-solid);
-    }
+    .profile-card:hover { background: var(--wash); }
+    .profile-card.active { box-shadow: inset 3px 0 var(--bookmark); background: var(--accent-soft); }
     .avatar {
-      display: grid; place-items: center; width: 38px; height: 38px;
-      border-radius: 12px; background: var(--panel-solid); color: var(--text);
-      border: 1px solid var(--line); box-shadow: none;
-      font-size: 15px; font-weight: 800;
+      flex: none; display: grid; place-items: center; width: 34px; height: 36px;
+      border: 1px solid var(--line); border-radius: 7px; font: 600 16px/1 Georgia, "Microsoft YaHei", serif;
+      color: var(--accent); background: var(--wash);
     }
+    .profile-card.active .avatar { color: var(--accent-ink); border-color: var(--accent); background: var(--accent); }
+    .profile-card.active strong { color: var(--accent); }
     .profile-card strong, .profile-card small {
       display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
-    .profile-card small { color: var(--muted); }
-    .profile-meta { display: flex; gap: 6px; margin-top: 5px; align-items: center; }
-    .pill {
-      padding: 1px 7px; border-radius: 99px; color: var(--accent);
-      background: var(--accent-soft); font-size: 11px; font-weight: 700;
+    .profile-card strong { font-size: 14px; }
+    .profile-card small { line-height: 1.6; font-size: 12px; color: var(--muted); }
+    .profile-meta { display: flex; align-items: center; gap: 9px; margin-top: 3px; }
+    .profile-meta small { font-size: 11px; }
+    .pill { font-size: 12px; color: var(--accent); font-weight: 550; }
+    .identity, .section-head, .bridge-control-row { justify-content: space-between; }
+    .identity-main, .identity-title { min-width: 0; }
+    .identity-title h2 { font-size: 19px; }
+    .identity-title p { font-size: 12px; color: var(--muted); }
+    .identity .avatar { width: 41px; height: 44px; font-size: 18px; color: var(--accent); background: var(--accent-soft); border: none; }
+    .quick-nav { gap: 6px; flex-shrink: 0; }
+    .quick-nav button { min-height: 32px; padding: 0 10px; font-size: 12px; }
+    .hero-panel { container: sheet / inline-size; background: var(--paper); }
+    .change-summary { margin-top: 15px; padding: 14px 0 16px; border-top: 1px solid var(--line); }
+    .change-meta, .cycle-steps, .session-card footer {
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; font-size: 12px; color: var(--muted);
     }
-    #dashboard { min-width: 0; }
-    .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-    .panel {
-      grid-column: 1 / -1; min-width: 0; padding: 19px;
-      border: 1px solid var(--line); border-radius: 18px;
-      background: var(--panel); box-shadow: var(--shadow-soft);
-      backdrop-filter: blur(18px);
-    }
-    .wide { grid-column: 1 / -1; }
-    .hero-panel {
-      position: relative; overflow: hidden;
-      background: var(--panel);
-    }
-    .identity {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 14px; margin-bottom: 15px;
-    }
-    .identity-main { display: flex; min-width: 0; align-items: center; gap: 12px; }
-    .identity .avatar { width: 46px; height: 46px; border-radius: 15px; font-size: 18px; }
-    .identity-title { min-width: 0; }
-    .identity-title h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
-    .identity .pill, .identity .avatar { flex: none; }
-    .identity-title p { overflow-wrap: anywhere; }
-    .change-summary {
-      padding: 16px 1px; margin-bottom: 14px;
-      border-block: 1px solid var(--line);
-      overflow-wrap: anywhere;
-    }
-    .change-meta {
-      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px;
-      color: var(--accent); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
-    }
-    .change-meta span:first-child { display: inline-flex; align-items: center; gap: 8px; }
-    .change-meta span:first-child::before {
-      content: ""; width: 16px; height: 2px; background: var(--accent-2);
-    }
-    .change-summary h3 { margin: 8px 0 0; font-size: clamp(17px, 1.75vw, 21px); line-height: 1.4; }
-    .change-summary p { margin-top: 6px; }
-    .next-hint { font-size: 13px; color: var(--muted); line-height: 1.7; }
-    .next-hint b { font-size: 12px; color: var(--accent); margin-right: 8px; }
-    .change-summary details { margin-top: 9px; }
-    .change-summary summary { color: var(--accent); width: fit-content; cursor: pointer; font-size: 12px; }
+    .change-meta span:first-child { color: var(--accent); font-weight: 650; }
+    .change-summary h3 { margin-top: 5px; font-size: clamp(18px, 1.45vw, 22px); line-height: 1.4; letter-spacing: -.02em; }
+    .change-summary p { margin-top: 5px; line-height: 1.7; }
+    .next-hint { font-size: 13px; color: var(--muted); }
+    .next-hint b { color: var(--accent); margin-right: 9px; }
+    .change-summary details, .fold { margin-top: 9px; }
+    .change-summary summary, .fold summary { width: fit-content; font-size: 12px; color: var(--accent); }
     .change-summary blockquote {
-      white-space: pre-wrap; margin: 7px 0 0; padding: 9px 12px; background: var(--panel-solid);
-      border-radius: 8px; max-height: 240px; overflow: auto;
+      white-space: pre-wrap; margin: 7px 0 0; padding: 10px 12px; max-height: 220px; overflow: auto;
+      border-left: 2px solid var(--accent-2); background: var(--wash); font-size: 13px;
     }
-    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-    .metric {
-      min-width: 0; font-size: 13px; font-variant-numeric: tabular-nums;
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 4cqi, 28px); }
+    .metric-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; font-size: 13px; }
+    .metric-head strong { font-size: 18px; }
+    .metric .muted { font-size: 12px; }
+    .track { height: 4px; margin: 4px 0 5px; border-radius: 6px; background: var(--line); }
+    .fill { width: var(--width); background: var(--color); height: 100%; border-radius: inherit; }
+    .sheet-section, .bridge-panel, .action-bar { margin-top: 17px; padding-top: 16px; border-top: 1px solid var(--line); }
+    .folio {
+      display: inline-block; margin-right: 10px; padding: 3px 7px; border-radius: 4px;
+      font: italic 700 15px/1.2 Georgia, serif; color: var(--accent);
+      background: linear-gradient(100deg,var(--accent-soft),transparent);
     }
-    .metric .muted {
-      font-size: 12px; overflow-wrap: anywhere;
+    .editorial-signals { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 0; padding: 9px 0 2px; font-size: 13px; }
+    .editorial-signals span + span::before { content: "·"; margin: 0 8px; color: var(--muted); }
+    .relationship-danger .pill, .relationship-danger .change-meta span:first-child { color: var(--danger); }
+    .narrative-block, .history-item { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 8px; margin-top: 7px; font-size: 13px; line-height: 1.65; }
+    .narrative-block span, .history-item b { color: var(--muted); }
+    .feeling-quote p { color: var(--accent); }
+    .fold dl { margin-top: 12px; font-size: 13px; }
+    .cycle-track { height: 6px; margin: 14px 0 6px; border-radius: 4px; background: var(--line); position: relative; }
+    .cycle-track::after {
+      content: ""; position: absolute; inset: 0;
+      background: repeating-linear-gradient(to right,transparent 0 calc(100% / 6 - 4px),var(--paper) calc(100% / 6 - 4px) calc(100% / 6));
     }
-    .metric-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; }
-    .metric-head strong { font-size: 17px; }
-    .track { height: 4px; margin: 4px 0; overflow: hidden; border-radius: 99px; background: var(--line); }
-    .fill { height: 100%; width: var(--width); background: var(--color); border-radius: inherit; }
-    .status-strip {
-      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px; margin-top: 14px;
+    .cycle-fill { height: 100%; width: var(--cycle-progress); background: var(--accent-2); border-radius: inherit; }
+    .actions { flex-wrap: wrap; gap: 8px; }
+    .action-bar p { margin: 0 0 12px; }
+    .action-bar .danger { margin-left: auto; border-color: transparent; background: none; }
+    .approval { margin-top: 12px; padding: 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--wash); }
+    .approval p { margin: 8px 0 12px; white-space: pre-line; font-size: 13px; }
+    [data-approve] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+    [data-approve].danger, [data-approve].danger:hover { color: white; background: #ac3649; border-color: #ac3649; }
+    .projection { align-self: stretch; }
+    .projection.compact { align-self: start; }
+    @container dashboard (min-width: 826px) { .next-hint { display: none; } }
+    .semantic-tabs, .segmented { display: flex; gap: 2px; border-radius: 7px; background: var(--wash); padding: 3px; }
+    .semantic-tab, .segment-button {
+      flex: 1; border: 0; color: var(--muted); background: transparent; min-height: 29px;
+      padding: 0 9px; font-size: 12px; white-space: nowrap; border-radius: 5px;
     }
-    .status-card {
-      min-width: 0; padding: 11px 12px; border: 1px solid var(--line);
-      border-radius: 13px; background: rgba(100, 110, 140, .045);
+    .semantic-tab[aria-selected="true"], .segment-button[aria-pressed="true"] {
+      background: var(--panel-solid); box-shadow: 0 1px 4px rgba(31, 28, 59, .12); color: var(--accent);
     }
-    .status-label {
-      display: block; color: var(--muted); font-size: 10px;
-      font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
-    }
-    .status-value {
-      display: block; margin-top: 3px; overflow: hidden;
-      text-overflow: ellipsis; white-space: nowrap; font-weight: 780;
-    }
-    .status-detail {
-      display: block; margin-top: 2px; overflow: hidden;
-      color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap;
-    }
-    .tone-success { border-color: rgba(22, 134, 102, .22); background: var(--success-soft); }
-    .tone-warning { border-color: rgba(178, 106, 19, .24); background: var(--warning-soft); }
-    .tone-danger { border-color: rgba(188, 72, 88, .22); background: var(--danger-soft); }
-    .section-head {
-      display: flex; align-items: flex-start; justify-content: space-between;
-      gap: 16px; margin-bottom: 13px;
-    }
-    .section-head h2 { margin: 0; }
-    .section-kicker {
-      margin-bottom: 3px; color: var(--accent); font-size: 10px;
-      font-weight: 800; letter-spacing: .09em; text-transform: uppercase;
-    }
-    .trace-grid {
-      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
-    }
-    .trace-step {
-      position: relative; min-height: 102px; padding: 13px;
-      border: 1px solid var(--line); border-radius: 14px;
-      background: rgba(100, 110, 140, .045);
-    }
-    .trace-step:not(:last-child)::after {
-      content: "→"; position: absolute; z-index: 1; top: 38px; right: -17px;
-      display: grid; place-items: center; width: 22px; height: 22px;
-      border: 1px solid var(--line); border-radius: 50%;
-      color: var(--accent); background: var(--panel-solid); font-weight: 850;
-    }
-    .trace-step strong { display: block; margin: 4px 0 5px; font-size: 14px; }
-    .trace-step p { color: var(--muted); overflow-wrap: anywhere; }
-    .trace-note {
-      display: flex; align-items: center; gap: 8px; margin-top: 10px;
-      padding: 9px 11px; border-radius: 11px; color: var(--muted);
-      background: rgba(100, 110, 140, .055); font-size: 12px;
-    }
-    .trace-note::before {
-      content: ""; flex: 0 0 auto; width: 8px; height: 8px;
-      border-radius: 50%; background: var(--accent);
-      box-shadow: 0 0 0 4px var(--accent-soft);
-    }
-    .editorial-card {
-      position: relative; overflow: hidden; --portrait-tone: var(--accent);
-      --portrait-soft: var(--accent-soft);
-    }
-    .editorial-card::before {
-      content: ""; position: absolute; inset: 0 auto 0 0; width: 3px;
-      background: var(--portrait-tone);
-    }
-    .relationship-positive {
-      --portrait-tone: var(--accent-2); --portrait-soft: var(--accent-soft);
-    }
-    .relationship-danger {
-      --portrait-tone: var(--danger); --portrait-soft: var(--danger-soft);
-    }
-    .editorial-signals {
-      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 9px; margin-bottom: 14px;
-    }
-    .editorial-signal {
-      min-width: 0; padding: 10px 11px; border: 1px solid var(--line);
-      border-radius: 12px; background: rgba(100, 110, 140, .04);
-    }
-    .editorial-signal span {
-      display: block; color: var(--muted); font-size: 10px;
-      font-weight: 800; letter-spacing: .07em; text-transform: uppercase;
-    }
-    .editorial-signal strong {
-      display: block; margin-top: 2px; font-size: 13px; overflow-wrap: anywhere;
-    }
-    .portrait-layout {
-      display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(230px, .7fr);
-      gap: 14px;
-    }
-    .portrait-primary, .portrait-meta {
-      min-width: 0; border: 1px solid var(--line); border-radius: 15px;
-      background: rgba(100, 110, 140, .035);
-    }
-    .portrait-primary { padding: 16px; }
-    .portrait-lead {
-      padding-bottom: 14px; border-bottom: 1px solid var(--line);
-    }
-    .portrait-label {
-      display: block; color: var(--muted); font-size: 10px;
-      font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
-    }
-    .portrait-lead strong {
-      display: block; margin-top: 5px; font-size: clamp(17px, 2vw, 21px);
-      letter-spacing: -.025em; line-height: 1.38;
-    }
-    .portrait-copy {
-      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px; margin-top: 12px;
-    }
-    .narrative-block {
-      min-width: 0; padding: 12px; border-radius: 12px;
-      background: var(--panel-solid);
-    }
-    .narrative-block p {
-      margin-top: 5px; color: var(--text); overflow-wrap: anywhere;
-    }
-    .feeling-quote {
-      border-left: 3px solid var(--portrait-tone);
-      background: var(--portrait-soft);
-    }
-    .portrait-meta { padding: 14px; align-self: stretch; }
-    .compact-facts {
-      display: grid; grid-template-columns: minmax(86px, .55fr) 1fr;
-      gap: 9px 12px;
-    }
-    .compact-facts dt { color: var(--muted); font-size: 12px; }
-    .compact-facts dd { min-width: 0; font-weight: 650; }
-    .runtime-badge {
-      display: inline-flex; align-items: center; gap: 7px;
-      padding: 5px 9px; border-radius: 999px; color: var(--muted);
-      background: rgba(100, 110, 140, .08); font-size: 11px; font-weight: 780;
-    }
-    .runtime-badge::before {
-      content: ""; width: 7px; height: 7px; border-radius: 50%;
-      background: currentColor;
-    }
-    .runtime-badge.enabled { color: var(--success); background: var(--success-soft); }
-    .rhythm-layout {
-      display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
-      gap: 12px;
-    }
-    .cycle-card, .rhythm-card {
-      min-width: 0; padding: 15px; border: 1px solid var(--line);
-      border-radius: 14px; background: rgba(100, 110, 140, .035);
-    }
-    .cycle-heading {
-      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
-    }
-    .cycle-heading strong { display: block; font-size: 17px; }
-    .cycle-heading span { color: var(--muted); font-size: 12px; }
-    .cycle-count {
-      flex: 0 0 auto; color: var(--accent); font-size: 19px; font-weight: 820;
-    }
-    .cycle-track {
-      height: 8px; margin: 14px 0 8px; overflow: hidden;
-      border-radius: 99px; background: var(--line);
-    }
-    .cycle-fill {
-      width: var(--cycle-progress); height: 100%; border-radius: inherit;
-      background: linear-gradient(90deg, var(--accent), var(--accent-2));
-    }
-    .cycle-steps {
-      display: flex; justify-content: space-between; color: var(--muted); font-size: 10px;
-    }
-    .cycle-summary {
-      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px; margin-top: 10px;
-    }
-    .cycle-summary span {
-      padding: 8px 10px; border-radius: 10px;
-      color: var(--muted); background: var(--panel-solid); font-size: 11px;
-    }
-    .cycle-summary strong {
-      display: block; margin-top: 2px; color: var(--text); font-size: 13px;
-    }
-    .rhythm-stats {
-      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
-    }
-    .rhythm-stat {
-      min-width: 0; padding: 10px; border-radius: 11px; background: var(--panel-solid);
-    }
-    .rhythm-stat span { display: block; color: var(--muted); font-size: 11px; }
-    .rhythm-stat strong {
-      display: block; margin-top: 3px; overflow-wrap: anywhere; font-size: 13px;
-    }
-    .rhythm-meta {
-      margin-top: 10px; overflow-wrap: anywhere; color: var(--muted);
-      font: 10px/1.45 ui-monospace, Consolas, monospace;
-    }
-    .rhythm-note {
-      margin-top: 10px; padding: 8px 10px; border-radius: 10px;
-      color: var(--muted); background: rgba(100, 110, 140, .055); font-size: 11px;
-    }
-    .action-bar {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 14px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line);
-    }
-    .action-bar p { color: var(--muted); font-size: 12px; }
-    .action-bar .actions { justify-content: flex-end; margin-top: 0; }
-    .approval { margin-top: 12px; padding: 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-solid); }
-    .approval strong { font-size: 14px; overflow-wrap: anywhere; }
-    .approval p { white-space: pre-line; font-size: 13px; margin-top: 6px; overflow-wrap: anywhere; }
-    .approval button.danger { border-color: var(--danger); background: var(--danger-soft); }
-    .semantic-tabs {
-      display: inline-flex; gap: 3px; padding: 3px;
-      border: 1px solid var(--line); border-radius: 11px;
-      background: rgba(100, 110, 140, .055);
-    }
-    .semantic-tab {
-      min-height: 31px; padding: 0 11px; border: 0; border-radius: 8px;
-      color: var(--muted); background: transparent; box-shadow: none; font-size: 12px;
-    }
-    .semantic-tab:hover { border: 0; background: var(--panel-solid); box-shadow: none; }
-    .semantic-tab[aria-selected="true"] {
-      color: var(--text); background: var(--panel-solid); box-shadow: var(--shadow-soft);
-    }
-    .semantic-tab:focus-visible { outline: 3px solid var(--accent-soft); }
-    .semantic-panel { min-width: 0; }
-    .semantic-note { margin-bottom: 10px; color: var(--muted); font-size: 12px; }
-    .semantic-list { display: grid; gap: 8px; }
+    .semantic-note { margin: 9px 0 15px; }
     .semantic-row {
-      display: grid; grid-template-columns: 74px minmax(0, 1fr);
-      gap: 12px; align-items: start; min-width: 0; padding: 11px 12px;
-      border: 1px solid var(--line); border-radius: 12px;
-      background: rgba(100, 110, 140, .035);
+      display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 9px;
+      padding: 14px 0; border-top: 1px solid var(--line); line-height: 1.75;
     }
-    .semantic-row strong {
-      color: var(--accent); font-size: 12px; letter-spacing: .04em;
-    }
-    .semantic-row span { min-width: 0; overflow-wrap: anywhere; }
-    .semantic-row[data-semantic="感受"] { border-left: 3px solid var(--portrait-tone, var(--accent)); }
+    .semantic-row strong { color: var(--accent); font-size: 13px; }
+    .semantic-row[data-semantic="感受"] span { font-weight: 550; }
+    .status-strip { margin-top: 10px; }
+    .status-card { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 13px; }
+    .status-card span { color: var(--muted); flex-shrink: 0; }
+    .status-card strong { text-align: right; }
+    .tone-success strong { color: var(--success); }
+    .tone-warning strong { color: var(--warning); }
+    .runtime-note, .mode-note { padding: 12px 14px; border-radius: 7px; margin-top: 13px; background: var(--wash); font-size: 13px; }
+    .runtime-note, .mode-note p { color: var(--muted); }
     .raw-prompt {
       margin-top: 10px; border: 1px solid var(--line);
-      border-radius: 12px; background: rgba(100, 110, 140, .025);
+      border-radius: 7px; background: var(--wash);
     }
     .raw-prompt summary {
       display: flex; align-items: center; justify-content: space-between;
@@ -543,10 +286,10 @@
       border-radius: 50%; color: var(--panel-solid); background: var(--accent);
       font-size: 10px; font-weight: 850;
     }
-    .message.assistant .message-marker { background: var(--success); }
+    .message.assistant .message-marker { background: var(--accent-2); }
     .message-card {
       min-width: 0; padding: 11px 12px; border: 1px solid var(--line);
-      border-radius: 12px; background: rgba(100, 110, 140, .035);
+      border-radius: 8px; background: rgba(100, 110, 140, .035);
     }
     .message-head {
       display: flex; justify-content: space-between; gap: 10px;
@@ -588,7 +331,7 @@
     }
     .diagnostic-card {
       min-width: 0; padding: 14px; border: 1px solid var(--line);
-      border-radius: 13px; background: var(--panel-solid);
+      border-radius: 8px; background: var(--panel-solid);
     }
     .diagnostic-card.wide { grid-column: 1 / -1; }
     .diagnostic-card h3 { margin: 0 0 10px; font-size: 13px; }
@@ -597,198 +340,235 @@
     dd { margin: 0; overflow-wrap: anywhere; }
     pre {
       max-height: 360px; overflow: auto; margin: 0; padding: 13px;
-      border: 1px solid var(--line); border-radius: 12px;
+      border: 1px solid var(--line); border-radius: 8px;
       background: rgba(78, 86, 108, .075);
       white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.55 ui-monospace, Consolas, monospace;
     }
-    .actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px; }
-    .empty { color: var(--muted); padding: 10px 0; }
     [hidden] { display: none !important; }
-    .management-view { display: grid; gap: 24px; }
-    .management-stats {
-      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-      padding: 20px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+    .empty, .management-empty { padding: 19px 0; color: var(--muted); }
+    .record .section-head { margin-bottom: 14px; }
+    .record .muted { font-size: 12px; }
+    .diagnostics-shell { grid-column: 1 / -1; }
+    .diagnostics-body { font-size: 13px; }
+    .tone-danger { border-color: var(--danger); }
+    .compact-facts { grid-template-columns: 80px minmax(0,1fr); margin: 10px 0 0; }
+    .management-view { grid-template-columns: minmax(0, 2.05fr) minmax(288px, 1fr); }
+    .settings { container: settings / inline-size; }
+    .management-filters { display: grid; grid-template-columns: minmax(180px, 1fr) auto 112px; gap: 12px; margin: 19px 0; }
+    .segmented { min-height: 36px; }
+    .segment-button { min-width: 56px; }
+    .session-card { padding: 18px 0; border-top: 1px solid var(--line); }
+    .session-card:last-child { padding-bottom: 0; }
+    .session-identity { min-width: 0; }
+    .session-identity h3 span, .session-identity small, .session-link small, .management-toggle-cell span {
+      color: var(--muted); font-size: 12px; font-weight: 400;
     }
-    .management-stat { min-width: 0; padding: 0 24px; border-right: 1px solid var(--line); }
-    .management-stat:first-child { padding-left: 0; }
-    .management-stat:last-child { border-right: 0; }
-    .management-stat span { display: block; color: var(--muted); font-size: 12px; }
-    .management-stat strong { display: block; margin-top: 3px; font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; }
-    .management-stat small { display: none; }
-    .management-stat.enabled strong { color: var(--accent); }
-    .management-panel { min-width: 0; }
-    .management-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 18px; }
-    .management-panel-head h2 { margin-bottom: 5px; font-size: 18px; font-weight: 650; }
-    .management-panel-head p { max-width: 680px; font-size: 12px; line-height: 1.8; }
-    .management-result { color: var(--muted); font-size: 12px; white-space: nowrap; }
-    .management-filters { display: grid; grid-template-columns: minmax(160px, 1fr) auto auto; gap: 12px; align-items: center; margin-bottom: 20px; }
-    .management-search { min-width: 0; background: var(--panel-solid); }
-    .segmented { display: inline-flex; padding: 3px; gap: 2px; border-radius: 9px; background: var(--line); }
-    .segment-button { min-height: 32px; border: 0; background: transparent; font-size: 12px; color: var(--muted); font-weight: 500; }
-    .segment-button:hover { box-shadow: none; }
-    .segment-button[aria-pressed="true"] { background: var(--panel-solid); color: var(--text); box-shadow: var(--shadow-soft); }
-    .management-sort { min-height: 38px; min-width: 0; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--muted); font: inherit; font-size: 12px; }
-    .management-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-    .session-card { min-width: 0; padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel-solid); box-shadow: var(--shadow-soft); }
-    .session-card-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
-    .session-link { display: flex; align-items: center; min-width: 0; gap: 12px; padding: 0; border: 0; background: transparent; text-align: left; }
-    .session-link:hover { box-shadow: none; color: var(--accent); }
-    .session-link .avatar { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; }
-    .session-link-copy { min-width: 0; }
-    .session-link strong { display: block; font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
-    .session-link small { display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
-    .session-identity { margin: 14px 0 18px; color: var(--muted); font: 10px/1.6 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
-    .preset-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; font-size: 11px; color: var(--muted); }
-    .preset-heading strong { color: var(--text); font-weight: 500; }
-    .preset-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
-    .preset-button { position: relative; min-width: 0; padding: 12px 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); text-align: center; font-weight: 500; }
-    .preset-button span { display: block; font-size: 12px; white-space: nowrap; }
-    .preset-button small { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; font-weight: 400; white-space: nowrap; }
-    .preset-button:hover { border-color: var(--accent); background: var(--accent-soft); box-shadow: none; }
-    .preset-button:hover span { color: var(--accent); }
-    .preset-button::before { content: ""; display: block; width: 20px; height: 3px; border-radius: 3px; margin: 0 auto 9px; background: var(--line-strong); }
-    .preset-button:nth-child(2)::before { width: 28px; }
-    .preset-button:nth-child(3)::before { width: 36px; background: var(--accent-2); }
-    .preset-button:nth-child(4)::before { width: 44px; background: var(--accent); }
-    .session-card-footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
-    .session-card-footer time { text-align: right; font-size: 10px; }
-    .state-badge { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; white-space: nowrap; }
-    .state-badge::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--muted); }
-    .state-badge.enabled { color: var(--success); }
-    .state-badge.enabled::before { background: var(--success); }
-    .management-toggle-cell { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-    .management-toggle-cell small { color: var(--muted); font-size: 11px; }
-    .bridge-panel { order: 3; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
-    .bridge-panel .management-panel-head { margin-bottom: 14px; }
-    .bridge-panel h2 { font-size: 14px; }
-    .bridge-control-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    .bridge-copy strong { font-size: 12px; font-weight: 500; }
-    .bridge-detail { color: var(--muted); font-size: 11px; margin-top: 6px; }
-    .management-empty { grid-column: 1 / -1; padding: 40px 16px; border: 1px dashed var(--line-strong); border-radius: 14px; text-align: center; }
-    @media (max-width: 1120px) {
-      .workspace { grid-template-columns: 222px minmax(0, 1fr); gap: 12px; }
-      .shell { width: calc(100% - 32px); padding-top: 20px; }
-      .roster { padding: 10px; }
-      .profile-card { padding: 8px; gap: 7px; }
-      .portrait-layout, .rhythm-layout, .diagnostic-grid { grid-template-columns: minmax(0, 1fr); }
-      .portrait-copy { grid-template-columns: minmax(0, 1fr); }
-      .editorial-signals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      .action-bar { align-items: stretch; flex-direction: column; }
-      .action-bar .actions { justify-content: flex-start; }
+    .session-identity h3 span { margin-left: 6px; }
+    .session-identity small { display: block; line-height: 1.4; margin-top: 2px; }
+    .management-toggle-cell { margin-left: auto; flex: none; }
+    .switch {
+      position: relative; min-height: 24px; height: 24px; width: 40px; flex: none;
+      border: 0; border-radius: 20px; background: var(--muted); padding: 0;
     }
-    @media (max-width: 1000px) {
-      .management-list { grid-template-columns: 1fr; }
+    .switch::after {
+      content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%;
+      top: 3px; left: 3px; background: white; box-shadow: var(--shadow);
+    }
+    .switch[aria-checked="true"] { background: var(--accent); }
+    .switch[aria-checked="true"]::after { transform: translateX(16px); background: var(--accent-ink); }
+    .switch:hover { filter: brightness(1.1); }
+    @media (prefers-reduced-motion: no-preference) {
+      .switch::after { transition: transform .16s ease; }
+      .switch { transition: background .16s ease; }
+    }
+    .persona-row {
+      display: grid; grid-template-columns: minmax(144px, 1fr) minmax(310px, 1.55fr); gap: 10px;
+      align-items: center; padding: 12px 0 4px 44px;
+    }
+    .persona-row + .persona-row { border-top: 1px dashed var(--line); margin-top: 9px; }
+    .session-link { background: transparent; border: none; text-align: left; padding: 0; overflow-wrap: anywhere; }
+    .session-link strong, .session-link small { display: block; }
+    .session-link strong { font-size: 14px; line-height: 1.6; }
+    .session-link:hover, .session-link:hover small, .session-link strong span, .session-link small[role] { color: var(--accent); }
+    .session-link:hover strong { text-decoration: underline; text-underline-offset: 4px; }
+    .preset-options { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 7px; }
+    .preset-button { border-color: var(--line); padding: 8px 2px 6px; font-size: 13px; }
+    .preset-button span, .preset-button small { display: block; }
+    .preset-button small { color: var(--muted); font-weight: 400; margin-top: 1px; font-size: 11px; }
+    .preset-button::before { display: block; content: ""; margin: 0 auto 5px; height: 3px; width: 14px; border-radius: 3px; background: var(--line-strong); }
+    .preset-button:nth-child(2)::before { width: 22px; background: var(--metric-2); }
+    .preset-button:nth-child(3)::before { width: 30px; background: var(--accent-2); }
+    .preset-button:nth-child(4)::before { width: 38px; background: var(--accent); }
+    .preset-button:hover, .preset-button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+    .preset-review {
+      grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      padding: 11px 13px; gap: 10px; background: var(--wash); border-radius: 8px; font-size: 13px;
+    }
+    .preset-diff { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; color: var(--muted); font-size: 12px; }
+    .preset-diff span { white-space: nowrap; }
+    [data-apply-preset] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+    .session-card footer { padding-top: 9px; margin-left: 44px; font-size: 11px; }
+    .management-stats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 15px; column-gap: 16px; }
+    .management-stats > div { border-top: 1px solid var(--line); padding: 14px 0; }
+    .management-stats span { display: block; font-size: 13px; color: var(--muted); }
+    .management-stats strong { font-size: 24px; font-weight: 650; }
+    .mode-note { margin: 0 0 10px; }
+    .mode-note p, .bridge-panel p { margin-top: 6px; }
+    .bridge-control-row { margin: 14px 0 9px; }
+    .bridge-panel .subhead { font-size: 12px; }
+    .bridge-badge { line-height: 1.5; color: var(--muted); font-size: 12px; }
+    .bridge-badge.tone-ok { color: var(--success); }
+    .bridge-badge.tone-warn { color: var(--warning); }
+    @container dashboard (max-width: 825px) {
+      .grid { grid-template-columns: minmax(0,1fr); }
+      .diagnostic-grid { grid-template-columns: minmax(0,1fr); }
+      .projection { align-self: auto; }
+      .diagnostics-shell > summary { align-items: flex-start; flex-direction: column; }
+      .diagnostic-badges { justify-content: flex-start; }
+    }
+    @container dashboard (max-width: 455px) {
+      .projection > .section-head { align-items: stretch; flex-direction: column; }
+      .narrative-block { grid-template-columns: minmax(0,1fr); gap: 0; }
+      .narrative-block span { font-size: 12px; }
+      .metric .muted { font-size: 11px; }
+      .cycle-steps { font-size: 11px; }
+      .rhythm .section-head { flex-wrap: wrap; gap: 5px; }
+      .action-bar button { font-size: 12px; padding: 0 7px; }
+      .status-card { font-size: 12px; }
+      .diagnostics-body { padding: 12px; }
+      .diagnostic-card dl { grid-template-columns: 1fr; gap: 0; }
+      .diagnostic-card dt { margin-top: 6px; }
+    }
+    @container sheet (max-width: 330px) {
+      .identity .avatar { display: none; }
+      .quick-nav button { padding: 0 7px; }
+      .metric-head { align-items: flex-start; gap: 0; flex-direction: column; }
+      .action-bar .actions { gap: 5px; }
+      .action-bar button { padding: 0 5px; }
+    }
+    @container settings (max-width: 570px) {
+      .management-filters { grid-template-columns: minmax(0,1fr) 102px; gap: 8px; }
+      .management-filters .search { grid-column: 1 / -1; }
+      .segment-button { min-width: 0; padding: 0 5px; }
+      .persona-row { grid-template-columns: minmax(0,1fr); padding-left: 0; gap: 6px; }
+      .session-link { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: center; }
+      .session-card footer { margin-left: 0; }
+      .preset-button { font-size: 12px; }
+      .preset-button small { font-size: 10px; }
+      .management-toggle-cell span { display: none; }
+      .settings > .section-head { flex-wrap: wrap; gap: 2px 12px; }
+    }
+    @container settings (max-width: 305px) {
+      .management-filters { grid-template-columns: minmax(0,1fr); }
+      .session-card-head .avatar { display: none; }
+      .preset-options { gap: 4px; }
+      .preset-button { padding-inline: 0; }
+    }
+    @media (max-width: 1030px) {
+      .brand h1 { display: none; }
+      .wordmark { font-size: 25px; }
+      .workspace { grid-template-columns: 211px minmax(0, 1fr); }
+      .toolbar, .view-tabs { gap: 13px; }
+      .management-view { grid-template-columns: minmax(0, 1.85fr) minmax(260px, 1fr); }
+      .roster { padding: 14px 8px 8px; }
+      .profile-card { padding: 11px 8px; gap: 8px; }
     }
     @media (max-width: 760px) {
-      header { align-items: stretch; flex-direction: column; }
-      .view-tabs { display: flex; }
-      .view-tab { flex: 1; }
-      .workspace { grid-template-columns: minmax(0, 1fr); }
-      .roster { position: static; max-height: none; }
-      .roster-list {
-        display: flex; max-height: none; overflow-x: auto; padding: 0 0 3px;
-      }
-      .profile-card { min-width: 220px; }
-      .panel { grid-column: 1 / -1; }
-      .trace-grid { grid-template-columns: minmax(0, 1fr); }
-      .trace-step:not(:last-child)::after {
-        content: "↓"; top: auto; right: 20px; bottom: -17px;
-      }
-      .editorial-signals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .portrait-layout, .portrait-copy, .rhythm-layout, .diagnostic-grid {
-        grid-template-columns: 1fr;
-      }
-      .diagnostic-card.wide { grid-column: auto; }
-      .action-bar { align-items: stretch; flex-direction: column; }
-      .actions { margin-top: 0; }
-      .diagnostics-shell > summary {
-        align-items: flex-start; flex-direction: column;
-      }
-      .diagnostic-badges { justify-content: flex-start; }
-      .management-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-      .management-stat { padding: 0 12px; }
-      .management-filters { grid-template-columns: 1fr auto; gap: 10px; }
-      .management-search { grid-column: 1 / -1; }
-      .segmented { display: flex; }
-      .segment-button { flex: 1; padding: 0 8px; }
-      .session-card { padding: 18px; }
-      .management-panel-head { align-items: flex-start; }
+      :root { --inset: 16px; --gap: 12px; }
+      .shell { width: calc(100% - 24px); }
+      header { grid-template-columns: auto 1fr; gap: 0 8px; padding-top: 10px; min-height: 0; }
+      .view-tabs { grid-column: 1 / -1; grid-row: 2; margin-top: 5px; gap: 8px; }
+      .view-tab { flex: 1; height: 41px; font-size: 14px; }
+      .brand { gap: 8px; }
+      .toolbar { gap: 10px; }
+      #refresh { min-height: 32px; padding: 0 9px; }
+      .workspace, .management-view { grid-template-columns: minmax(0,1fr); }
+      .roster { position: static; max-height: none; padding: 10px; }
+      .roster-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+      .roster h2 { white-space: nowrap; font-size: 14px; }
+      .roster .search { margin: 0; flex: 1; max-width: 315px; }
+      .roster input { min-height: 33px; font-size: 12px; }
+      .roster-list { display: flex; overflow-x: auto; padding: 2px; margin-top: 7px; }
+      .profile-card { flex: 0 0 164px; padding: 8px; grid-template-columns: 28px minmax(0,1fr); }
+      .profile-card .avatar { align-self: center; width: 28px; height: 32px; font-size: 14px; }
+      .profile-card small { font-size: 11px; }
+      .profile-card strong { font-size: 13px; }
+      .profile-meta { display: none; }
+      .management-stats { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; }
+      .management-stats span { font-size: 12px; }
+      .management-stats strong { font-size: 19px; }
+      .settings-aside { grid-row: 1; }
+      .settings-aside .mode-note, .settings-aside .bridge-panel { margin-top: 7px; }
+      .settings-aside .management-stats { margin-top: 8px; }
+      .settings-aside .management-stats > div { padding: 8px 0 0; }
+      .settings-aside .bridge-panel { padding-top: 10px; }
+      .message-head { flex-direction: column; gap: 1px; }
     }
     @media (max-width: 540px) {
-      .shell { width: calc(100% - 24px); }
-      .panel { padding: 14px; }
-      .change-summary { padding: 12px 0; margin-bottom: 10px; }
-      .metrics { gap: 12px; }
-      .metric .muted { font-size: 11px; }
-      .metric-head { flex-wrap: wrap; font-size: 12px; }
-      .status-strip { grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 9px; }
-      .status-card {
-        display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: baseline;
-        padding: 6px 9px; border-radius: 9px; font-size: 12px;
-      }
-      .status-value { margin: 0; }
-      .status-detail { grid-column: 2; margin: 0; }
-      .section-head { gap: 6px; }
-      .toolbar { gap: 6px; }
-      .live, .bridge-badge { padding: 6px 8px; font-size: 11px; }
-      .management-filters { grid-template-columns: minmax(0, 1fr); }
-      .management-filters select { width: 100%; }
+      .live { font-size: 12px; }
+      .wordmark { font-size: 22px; }
+      #refresh span { display: none; }
+      .view-tab { font-size: 13px; }
+      #refresh { width: 32px; padding: 0; }
+      .semantic-row { grid-template-columns: 34px minmax(0, 1fr); gap: 6px; font-size: 13px; padding: 10px 0; }
+      .narrative-block p, .subhead, .semantic-note { font-size: 13px; }
+      .raw-prompt summary { font-size: 12px; }
     }
     @media (max-width: 420px) {
-      .shell { width: min(100% - 20px, 1360px); padding-top: 16px; }
-      .metrics { gap: 10px; }
-      .metric-head strong { font-size: 15px; }
-      .metric-head { flex-direction: column; gap: 0; }
+      :root { --inset: 14px; }
+      .shell { width: calc(100% - 20px); }
+      .wordmark { font-size: 21px; }
+      .live, .management-stats span { font-size: 11px; }
+      .count { margin-left: 3px; }
+      .roster-head { gap: 6px; }
+      .roster input { font-size: 11px; }
       .semantic-row { grid-template-columns: 1fr; gap: 4px; }
-      .section-head { align-items: stretch; flex-direction: column; }
-      .section-head > .pill, .section-head > .runtime-badge { align-self: flex-start; }
-      .semantic-tabs { display: flex; }
-      .semantic-tab { flex: 1; }
-      .actions button { flex: 1 1 100%; }
-      .message-head { align-items: flex-start; flex-direction: column; gap: 2px; }
-      .management-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-      .management-stat { padding: 0 8px; }
-      .management-stat span { font-size: 10px; }
-      .management-stat strong { font-size: 22px; }
-      .session-card { padding: 15px; }
-      .preset-button small { font-size: 9px; }
-      .management-panel-head { align-items: flex-start; }
+      .identity-title h2, h2 { font-size: 17px; }
+      .management-stats { gap: 6px; }
+      .message { grid-template-columns: 22px minmax(0,1fr); gap: 6px; }
+      .message-marker { width: 22px; height: 22px; }
+      .timeline-list::before { left: 10px; }
     }
   </style>
 </head>
 <body>
   <div class="shell">
     <header>
-      <div>
-        <div class="subtitle"><span class="product-mark">LITE / 02</span> 陪伴 · 关系档案</div>
+      <div class="brand">
+        <span class="wordmark" aria-label="Companion Lite V2">Companion<i>Lite</i><sup>2</sup></span>
         <h1 id="page-title">用户关系档案册</h1>
+      </div>
+      <div class="view-tabs" role="tablist" aria-label="CompanionLite V2 页面">
+        <button id="view-tab-profile" class="view-tab" type="button" role="tab"
+          aria-selected="true" aria-controls="profile-view" data-view="profile">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1Zm0 0v14M5 9h3m-3 4h3"/></svg>
+          关系档案
+        </button>
+        <button id="view-tab-management" class="view-tab" type="button" role="tab"
+          aria-selected="false" aria-controls="management-view" tabindex="-1" data-view="management">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
+          相处设置
+        </button>
       </div>
       <div class="toolbar">
         <span id="live-status" class="live"><span id="live-status-text">实时</span></span>
-        <span id="bridge-badge" class="bridge-badge" hidden></span>
-        <button id="refresh" type="button">刷新</button>
+        <button id="refresh" type="button" aria-label="刷新" title="刷新">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6m6-1a8.25 8.25 0 1 0-1.5 7"/></svg><span>刷新</span>
+        </button>
       </div>
     </header>
-    <div class="view-tabs" role="tablist" aria-label="CompanionLite V2 页面">
-      <button id="view-tab-profile" class="view-tab" type="button" role="tab"
-        aria-selected="true" aria-controls="profile-view" data-view="profile">关系档案</button>
-      <button id="view-tab-management" class="view-tab" type="button" role="tab"
-        aria-selected="false" aria-controls="management-view" tabindex="-1"
-        data-view="management">相处设置</button>
-    </div>
     <div id="notice" class="notice" role="alert"></div>
     <input id="user-id" type="hidden">
     <div id="profile-view" class="workspace" role="tabpanel"
       aria-labelledby="view-tab-profile">
-      <aside class="roster">
+      <aside class="roster panel">
         <div class="roster-head">
-          <h2>档案名册</h2>
-          <span id="profile-count" class="count">0</span>
+          <h2>档案名册 <span id="profile-count" class="count">0</span></h2>
+          <label class="search"><svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+            <input id="profile-search" type="search" aria-label="搜索用户、平台或人格" placeholder="搜索用户、平台或人格">
+          </label>
         </div>
-        <input id="profile-search" type="search" aria-label="搜索用户、平台或人格" placeholder="搜索用户、平台或人格">
-        <div id="profile-list" class="roster-list">
-          <div class="empty">正在读取……</div>
-        </div>
+        <div id="profile-list" class="roster-list"><div class="empty">正在读取……</div></div>
       </aside>
       <main id="dashboard">
         <section class="panel wide"><div class="empty">正在读取已知私聊会话……</div></section>
@@ -796,64 +576,16 @@
     </div>
     <main id="management-view" class="management-view" role="tabpanel"
       aria-labelledby="view-tab-management" hidden>
-      <section class="management-stats" aria-label="会话启停统计">
-        <div class="management-stat">
-          <span>全部会话</span>
-          <strong id="management-total">0</strong>
-          <small>按私聊窗口去重</small>
+      <section class="panel settings">
+        <div class="section-head">
+          <h2>相处设置</h2>
+          <span id="management-result" class="muted"></span>
         </div>
-        <div class="management-stat enabled">
-          <span>已开启</span>
-          <strong id="management-enabled">0</strong>
-          <small>实际行为取决于模式与捕获开关</small>
-        </div>
-        <div class="management-stat disabled">
-          <span>已经关闭</span>
-          <strong id="management-disabled">0</strong>
-          <small>不会记录，也不消耗分析 token</small>
-        </div>
-        <div class="management-stat ratio">
-          <span>启用比例</span>
-          <strong id="management-ratio">0%</strong>
-          <small>按当前已知会话计算</small>
-        </div>
-      </section>
-      <section class="management-panel bridge-panel">
-        <div class="management-panel-head">
-          <div>
-            <div class="section-kicker">Plugin bridge</div>
-            <h2>联动插件</h2>
-            <p class="muted">由 Companion 决定何时给模型沉默选项。模型提出请求后，是否执行仍由 polite_silence 判断。</p>
-          </div>
-          <span id="bridge-status" class="management-result"></span>
-        </div>
-        <div class="bridge-control">
-          <div class="bridge-control-row">
-            <div class="bridge-copy">
-              <strong>礼貌性沉默桥接</strong>
-            </div>
-            <span class="management-toggle-cell">
-              <small id="bridge-save-hint">即时保存</small>
-              <button id="silence-bridge-toggle" aria-label="礼貌性沉默桥接" class="switch compact" type="button" role="switch"
-                aria-checked="false" aria-busy="false"></button>
-            </span>
-          </div>
-          <div id="bridge-detail" class="bridge-detail muted">读取中…</div>
-        </div>
-      </section>
-      <section class="management-panel">
-        <div class="management-panel-head">
-          <div>
-            <div class="section-kicker">Session controls</div>
-            <h2>相处设置</h2>
-            <p class="muted">预设只调整这份档案的熟悉、信任和亲和，不抹去冲突或正式关系。开关对同一私聊窗口的所有人格生效。</p>
-          </div>
-          <span id="management-result" class="management-result">0 条</span>
-        </div>
+        <p class="subhead">同一窗口共用一个开关。点选人格的起点可预览数值变化，应用后仍保留冲突和正式关系。</p>
         <div class="management-filters">
-          <input id="management-search" class="management-search" type="search"
-            placeholder="搜索用户或会话"
-            aria-label="搜索会话">
+          <label class="search"><svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="management-search" class="management-search" type="search"
+            placeholder="搜索用户、平台或人格"
+            aria-label="搜索会话"></label>
           <div class="segmented" role="group" aria-label="启用状态筛选">
             <button class="segment-button" type="button" data-status-filter="all"
               aria-pressed="true">全部</button>
@@ -872,6 +604,32 @@
           <div class="management-empty muted">正在读取会话……</div>
         </div>
       </section>
+      <aside class="panel inspector settings-aside">
+        <h2>窗口概况</h2>
+        <div class="management-stats" aria-label="会话启停统计">
+          <div><span>私聊窗口</span><strong id="management-total">0</strong></div>
+          <div><span>启用比例</span><strong id="management-ratio">0%</strong></div>
+          <div><span>已开启</span><strong id="management-enabled">0</strong></div>
+          <div><span>已关闭</span><strong id="management-disabled">0</strong></div>
+        </div>
+        <div class="mode-note">
+          <strong id="runtime-mode">正在读取运行模式…</strong>
+          <p id="capture-note"></p>
+        </div>
+        <section class="bridge-panel">
+          <div class="section-head">
+            <h3>联动插件</h3>
+            <span id="bridge-save-hint" class="muted">即时保存</span>
+          </div>
+          <div class="bridge-control-row">
+            <span>礼貌性沉默</span>
+            <button id="silence-bridge-toggle" aria-label="礼貌性沉默桥接" class="switch" type="button" role="switch"
+              aria-checked="false" aria-busy="false" disabled></button>
+          </div>
+          <span id="bridge-badge" class="bridge-badge" hidden></span>
+          <p class="subhead">接管后暂停 polite_silence 的全部私聊随机提示，仅在已启用的窗口按关系给出沉默选项。是否执行仍由对方插件判断。</p>
+        </section>
+      </aside>
     </main>
   </div>
 
@@ -904,6 +662,7 @@
     let managementFilter = "all";
     const pendingManagementToggles = new Set();
     const pendingPresets = new Set();
+    let draftPreset = null;
     const presetMessages = new Map();
     const presetOptions = [
       ["stranger", "陌生人", "谨慎初识"],
@@ -1165,7 +924,7 @@
           <div class="message-card">
             <div class="message-head">
               <strong>${roleLabel}</strong>
-              <span>round ${esc(item.completed_round)} · ${esc(time(item.created_at))}</span>
+              <span>${item.completed_round ? `第 ${esc(item.completed_round)} 轮` : "尚未配对"} · ${esc(time(item.created_at))}</span>
             </div>
             <div class="message-body">${esc(item.content)}</div>
           </div>
@@ -1188,6 +947,7 @@
         profileUiStates.set(key, {
           semanticTab: "next",
           messagesExpanded: false,
+          folds: {},
           sourceRound: 0,
           diagnosticsOpen: null,
           rawPromptOpen: { next: false, previous: false },
@@ -1204,6 +964,7 @@
       if (messageToggle) {
         state.messagesExpanded = messageToggle.getAttribute("aria-expanded") === "true";
       }
+      dashboard.querySelectorAll("[data-fold]").forEach(node => { state.folds[node.dataset.fold] = node.open; });
       const diagnostics = dashboard.querySelector('[data-profile-disclosure="diagnostics"]');
       if (diagnostics) state.diagnosticsOpen = diagnostics.open;
       const source = dashboard.querySelector('[data-profile-disclosure="source"]');
@@ -1222,12 +983,15 @@
       return active.matches?.("input, textarea, select, [contenteditable='true']");
     }
     function updateLiveStatus() {
-      const paused = hasTextSelection() || isEditing() || Boolean(pendingAction || busyAction);
+      const paused = document.hidden || hasTextSelection() || isEditing() || Boolean(pendingAction || busyAction || draftPreset);
       liveStatus.classList.toggle("paused", paused);
-      $("#live-status-text").textContent = paused ? "已暂停" : "实时";
+      const mode = !lastHealth ? "同步中" : lastHealth.capture_enabled === false ? "已停捕获"
+        : lastHealth.operation_mode === "active" ? "正式模式" : "观察模式";
+      $("#live-status-text").textContent = paused ? "暂停刷新" : mode;
+      liveStatus.title = paused ? "交互中，暂停自动刷新" : "每五秒自动刷新";
     }
     function renderBridgeBadge(health) {
-      // 顶部状态条徽章：已接管 / 未启用 / observe 不接管 / 未安装
+      updateLiveStatus();
       const bridgeState = health?.silence_bridge;
       const badge = $("#bridge-badge");
       if (!badge || !bridgeState) return;
@@ -1264,25 +1028,22 @@
       badge.hidden = !label;
     }
     function renderBridgeControl() {
-      // 相处设置页的联动插件开关与状态说明
       const bridgeState = lastHealth?.silence_bridge;
-      const toggle = $("#silence-bridge-toggle");
-      if (!toggle || !bridgeState) return;
-      toggle.setAttribute("aria-checked", bridgeState.enabled ? "true" : "false");
-      toggle.disabled = Boolean(pendingBridgeToggle);
-      toggle.setAttribute("aria-busy", pendingBridgeToggle ? "true" : "false");
-      $("#bridge-save-hint").textContent = pendingBridgeToggle ? "保存中" : "即时保存";
-      let detail = "";
-      if (bridgeState.manual_override) detail = "上游已手动调整，保留原设置";
-      else if (bridgeState.enabled && bridgeState.capture_enabled === false) detail = "已关闭捕获，不接管";
-      else if (bridgeState.managed) detail = "已接管：注入时机由状态机决定";
-      else if (bridgeState.enabled && bridgeState.active && bridgeState.plugin_installed) {
-        detail = "已启用：待消息触发接管";
+      if (lastHealth) {
+        const active = lastHealth.operation_mode === "active";
+        $("#runtime-mode").textContent = lastHealth.capture_enabled === false
+          ? "私聊捕获已关闭" : active ? "正式模式 · 注入关系提示" : "观察模式 · 不注入关系提示";
+        $("#capture-note").textContent = lastHealth.capture_enabled === false
+          ? active ? "不记录、不分析新消息，已启用的窗口仍可读取旧档。" : "暂停新消息记录与分析。"
+          : "已开启的窗口会记录私聊。每六个来回有两次小总结和一次大总结，严重事件可能另行复核。";
       }
-      else if (!bridgeState.enabled) detail = "未启用：保持 polite_silence 原样";
-      else if (!bridgeState.active) detail = "observe 模式下不接管";
-      else if (!bridgeState.plugin_installed) detail = "未安装 polite_silence";
-      $("#bridge-detail").textContent = detail;
+      if (!bridgeState) return;
+      const toggle = $("#silence-bridge-toggle");
+      toggle.setAttribute("aria-checked", String(bridgeState.enabled));
+      toggle.disabled = Boolean(pendingBridgeToggle);
+      toggle.setAttribute("aria-busy", String(pendingBridgeToggle));
+      $("#bridge-save-hint").textContent = pendingBridgeToggle ? "保存中" : "即时保存";
+      renderBridgeBadge(lastHealth);
     }
     async function toggleSilenceBridge(button) {
       if (pendingBridgeToggle || button.disabled) return;
@@ -1315,7 +1076,7 @@
         ].join(" ").toLocaleLowerCase();
         return !needle || haystack.includes(needle);
       });
-      profileCount.textContent = knownSessions.length;
+      profileCount.textContent = needle ? `${visible.length}/${knownSessions.length}` : knownSessions.length;
       if (!visible.length) {
         profileList.innerHTML = `<div class="empty">${knownSessions.length ? "没有匹配的档案。" : "暂无用户档案。"}</div>`;
         return;
@@ -1323,8 +1084,8 @@
       profileList.innerHTML = visible.map(item => {
         const active = item.user_id === input.value ? " active" : "";
         const encodedId = encodeURIComponent(item.user_id);
-        return `<button class="profile-card${active}" type="button" data-user-id="${encodedId}">
-          <span class="avatar">${esc(initial(item.sender_id))}</span>
+        return `<button class="profile-card${active}" type="button" data-user-id="${encodedId}" aria-pressed="${!!active}">
+          <span class="avatar" aria-hidden="true">${esc(initial(item.sender_id))}</span>
           <span>
             <strong>${esc(item.sender_id || item.user_id)}</strong>
             <small>${esc(item.platform || "未知实例")} · ${esc(item.persona_id || (item.legacy ? "旧档待认领" : item.session_type || "私聊"))}</small>
@@ -1345,6 +1106,7 @@
       ].join(" ").toLocaleLowerCase();
     }
     function setActiveView(view, { focusTab = false } = {}) {
+      draftPreset = null;
       cancelAction();
       activeView = view === "management" ? "management" : "profile";
       document.querySelectorAll("[data-view]").forEach(tab => {
@@ -1364,113 +1126,154 @@
       window.scrollTo(0, 0);
     }
     function renderManagement() {
-      const windows = [...new Map(knownSessions.map(s => [s.umo || s.user_id, s])).values()];
+      const groups = new Map();
+      for (const item of knownSessions) {
+        const id = item.umo || item.user_id;
+        if (!groups.has(id)) groups.set(id, []);
+        groups.get(id).push(item);
+      }
+      const windows = [...groups.values()];
       const total = windows.length;
-      const enabledCount = windows.filter(item => item.enabled !== false).length;
-      const disabledCount = total - enabledCount;
-      const ratio = total ? Math.round(enabledCount / total * 100) : 0;
+      const enabledCount = windows.filter(([item]) => item.enabled !== false).length;
       $("#management-total").textContent = String(total);
       $("#management-enabled").textContent = String(enabledCount);
-      $("#management-disabled").textContent = String(disabledCount);
-      $("#management-ratio").textContent = `${ratio}%`;
+      $("#management-disabled").textContent = String(total - enabledCount);
+      $("#management-ratio").textContent = total ? `${Math.round(enabledCount / total * 100)}%` : "—";
       renderBridgeControl();
 
       const needle = managementSearch.value.trim().toLocaleLowerCase();
-      const visible = knownSessions.filter(item => {
-        const enabled = item.enabled !== false;
+      const visible = windows.filter(group => {
+        const enabled = group[0].enabled !== false;
         const statusMatch = managementFilter === "all"
           || (managementFilter === "enabled" && enabled)
           || (managementFilter === "disabled" && !enabled);
-        return statusMatch && (!needle || sessionSearchText(item).includes(needle));
+        return statusMatch && (!needle || group.some(item => sessionSearchText(item).includes(needle)));
       });
       const sort = managementSort.value;
-      visible.sort((left, right) => {
-        if (sort === "updated-asc") {
-          return Number(left.updated_at || 0) - Number(right.updated_at || 0);
-        }
+      visible.sort(([left], [right]) => {
         if (sort === "sender-asc") {
-          return String(left.sender_id || left.user_id || "").localeCompare(
-            String(right.sender_id || right.user_id || ""),
-            "zh-CN",
-            { numeric: true },
+          return String(left.sender_id || left.user_id).localeCompare(
+            String(right.sender_id || right.user_id), "zh-CN", {numeric: true}
           );
         }
-        return Number(right.updated_at || 0) - Number(left.updated_at || 0);
+        const delta = Number(right.updated_at || 0) - Number(left.updated_at || 0);
+        return sort === "updated-asc" ? -delta : delta;
       });
-      managementResult.textContent = `${visible.length} 份档案`;
+      const profiles = visible.reduce((n, group) => n + group.length, 0);
+      managementResult.textContent = `${visible.length} 个窗口 · ${profiles} 份档案`;
       document.querySelectorAll("[data-status-filter]").forEach(button => {
-        button.setAttribute(
-          "aria-pressed",
-          button.dataset.statusFilter === managementFilter ? "true" : "false",
-        );
+        button.setAttribute("aria-pressed", String(button.dataset.statusFilter === managementFilter));
       });
       if (!visible.length) {
-        managementList.innerHTML = `
-          <div class="management-empty muted">${total
-            ? "没有符合当前筛选条件的会话。"
-            : "暂无会话。完成一次私聊后再来管理。"}</div>
-        `;
+        managementList.innerHTML = `<div class="management-empty muted">${total
+          ? "没有符合当前筛选条件的会话。"
+          : "暂无会话。完成一次私聊后再来管理。"}</div>`;
         return;
       }
-      managementList.innerHTML = visible.map(item => {
-        const userId = String(item.user_id || "");
-        const encodedId = encodeURIComponent(userId);
+      // 一个 UMO 只有一个总开关。即使搜索只命中一个人格，也展示会同时受影响的其他档案。
+      managementList.innerHTML = visible.map(group => {
+        const item = group[0];
+        const sender = item.sender_id || item.user_id;
+        const encodedId = encodeURIComponent(item.user_id);
         const enabled = item.enabled !== false;
-        const pending = pendingManagementToggles.has(item.umo || userId);
-        const sender = item.sender_id || userId;
-        const platform = item.platform || "未知实例";
-        const sessionType = item.persona_id || (item.legacy ? "旧档待认领" : item.session_type || "私聊");
-        const presetPending = pendingPresets.has(userId);
+        const pending = pendingManagementToggles.has(item.umo || item.user_id);
         return `<article class="session-card">
           <div class="session-card-head">
-            <button class="session-link" type="button" data-open-profile="${encodedId}"
-              aria-label="打开 ${esc(sender)} 的 ${esc(sessionType)} 档案">
-              <span class="avatar">${esc(initial(sender))}</span>
-              <span class="session-link-copy">
-                <strong>${esc(sender)}</strong>
-                <small>${esc(platform)} · ${esc(sessionType)} · ${esc(item.round_sequence || 0)} 轮</small>
-              </span>
-            </button>
-            <span class="management-toggle-cell">
-              <button class="switch compact" type="button" role="switch"
-                data-management-toggle="${encodedId}"
-                data-enable-next="${enabled ? "false" : "true"}"
-                aria-checked="${enabled ? "true" : "false"}"
-                aria-label="${enabled ? `关闭 ${esc(sender)} 的陪伴功能` : `开启 ${esc(sender)} 的陪伴功能`}"
+            <span class="avatar" aria-hidden="true">${esc(initial(sender))}</span>
+            <div class="session-identity">
+              <h3>${esc(sender)} <span>${esc(item.platform || "未知实例")}</span></h3>
+              <small>${esc(item.umo || item.user_id)}</small>
+            </div>
+            <div class="management-toggle-cell">
+              <span>${pending ? "保存中…" : enabled ? "已开启" : "已关闭"}</span>
+              <button type="button" class="switch" role="switch" data-management-toggle="${encodedId}"
+                data-enable-next="${!enabled}" aria-checked="${enabled}"
+                aria-label="${enabled ? "关闭" : "开启"} ${esc(sender)} 这个窗口的 ${group.length} 份档案"
                 ${pending ? 'aria-busy="true" disabled' : ""}></button>
-            </span>
+            </div>
           </div>
-          <div class="session-identity">${esc(item.umo || userId)}</div>
-          ${item.legacy ? '<p class="rhythm-note">旧档待认领。请先在原窗口使用 /clv2_claim 核对归属。</p>' : `<div class="preset-heading">
-            <span>当前 <strong>${esc(named(stageNames, item.relationship_stage))}</strong> · ${esc(named(postureNames, item.posture))}</span>
-            <span role="status">${presetPending ? "正在应用…" : esc(presetMessages.get(userId) || "设置关系起点 ↓")}</span>
-          </div>
-          <div class="preset-options" role="group" aria-label="为 ${esc(sender)} 应用关系预设">
-            ${presetOptions.map(([value, label, hint]) => `<button type="button" class="preset-button"
-              data-relationship-preset="${encodedId}" data-preset="${value}"
-              aria-label="为 ${esc(sender)} 的 ${esc(sessionType)} 应用${label}档"
-              ${presetPending ? 'aria-busy="true" disabled' : ""}>
-              <span>${label}</span><small>${hint}</small>
-            </button>`).join("")}
-          </div>
-          `}
-          <div class="session-card-footer">
-            <span class="state-badge ${enabled ? "enabled" : ""}">${pending ? "保存中…" : enabled ? "窗口已开启" : "窗口已关闭"}</span>
-            <time>最后更新 ${esc(time(item.updated_at))}</time>
-          </div>
+          ${group.map(renderPersonaRow).join("")}
+          <footer><span>${group.length > 1 ? `${group.length} 份档案共用此开关` : "仅影响本窗口"}</span>
+            <time>最后更新 ${esc(time(item.updated_at))}</time></footer>
         </article>`;
       }).join("");
     }
-    async function applyRelationshipPreset(button) {
+
+    function renderPersonaRow(item) {
+      const userId = String(item.user_id || "");
+      const encodedId = encodeURIComponent(userId);
+      const sender = item.sender_id || userId;
+      const name = item.persona_id || (item.legacy ? "旧档待认领" : "独立档案");
+      const pending = pendingPresets.has(userId);
+      const feedback = pending ? "正在应用…" : presetMessages.get(userId);
+      const chosen = draftPreset?.userId === userId ? draftPreset.preset : "";
+      const values = lastHealth?.relationship_presets?.[chosen];
+      return `<div class="persona-row">
+        <button class="session-link" type="button" data-open-profile="${encodedId}"
+          aria-label="打开 ${esc(sender)} 的 ${esc(name)} 档案">
+          <strong>${esc(name)} <span aria-hidden="true">↗</span></strong>
+          <small>${esc(item.round_sequence || 0)} 轮 · ${esc(named(stageNames, item.relationship_stage))} · ${esc(named(postureNames, item.posture))}</small>
+          ${feedback ? `<small role="status">${esc(feedback)}</small>` : ""}
+        </button>
+        ${item.legacy ? '<p class="subhead">先在原私聊通过 /clv2_claim 确认归属，再设置关系起点。</p>' :
+          `<div class="preset-options" role="group" aria-label="为 ${esc(sender)} 的 ${esc(name)} 设置关系起点">
+            ${presetOptions.map(([value, label, hint]) => `<button type="button" class="preset-button"
+              data-relationship-preset="${encodedId}" data-preset="${value}" aria-pressed="${chosen === value}"
+              aria-label="为 ${esc(sender)} 的 ${esc(name)} 应用${label}档"
+              title="设置起点：${label} · ${hint}" ${pending ? 'aria-busy="true" disabled' : ""}>
+              <span>${label}</span><small>${hint}</small>
+            </button>`).join("")}
+          </div>`}
+        ${chosen && values ? `<div class="preset-review">
+          <div><strong>${esc(name)} · ${esc(presetOptions.find(row => row[0] === chosen)[1])}</strong>
+            <div class="preset-diff">${["熟悉", "信任", "亲和"].map((label, i) =>
+              `<span>${label} ${num([item.familiarity, item.trust, item.affinity][i])} → ${num(values[i])}</span>`
+            ).join("")}</div></div>
+          <div class="actions">
+            <button type="button" data-cancel-preset>取消</button>
+            <button type="button" data-apply-preset="${encodedId}">应用起点</button>
+          </div>
+        </div>` : ""}
+      </div>`;
+    }
+
+    function choosePreset(button) {
       const userId = decodeURIComponent(button.dataset.relationshipPreset || "");
       const preset = button.dataset.preset;
-      if (!userId || !preset || pendingPresets.has(userId)) return;
+      const item = knownSessions.find(s => s.user_id === userId);
+      if (!item || pendingPresets.has(userId) || item.legacy) return;
+      if (!lastHealth?.relationship_presets?.[preset] || !Number.isFinite(item.updated_at)) {
+        showError("未读取到关系起点，请先刷新页面。");
+        return;
+      }
+      draftPreset = {userId, preset, updatedAt: item.updated_at};
+      showError();
+      renderManagement();
+      updateLiveStatus();
+      const review = managementList.querySelector(".preset-review");
+      review?.querySelector("[data-cancel-preset]").focus({preventScroll: true});
+      review?.scrollIntoView({block: "nearest"});
+    }
+
+    function discardPreset() {
+      if (!draftPreset) return;
+      draftPreset = null;
+      renderManagement();
+      updateLiveStatus();
+    }
+
+    async function applyRelationshipPreset(button) {
+      const userId = decodeURIComponent(button.dataset.applyPreset || "");
+      if (!userId || userId !== draftPreset?.userId || activeView !== "management" || pendingPresets.has(userId)) return;
+      const {preset, updatedAt} = draftPreset;
+      draftPreset = null;
+      updateLiveStatus();
       pendingPresets.add(userId);
       presetMessages.delete(userId);
       showError();
       renderManagement();
       try {
-        const result = await apiPost(path("preset"), { user_id: userId, preset });
+        const result = await apiPost(path("preset"), {user_id: userId, preset, updated_at: updatedAt});
         if (result?.ok !== true || result?.user_id !== userId || result?.preset !== preset) {
           throw new Error(result?.error || "关系预设没有生效");
         }
@@ -1487,7 +1290,10 @@
     }
     document.addEventListener("click", event => {
       const presetButton = event.target.closest("[data-relationship-preset]");
-      if (presetButton) applyRelationshipPreset(presetButton);
+      if (presetButton) return choosePreset(presetButton);
+      if (event.target.closest("[data-cancel-preset]")) return discardPreset();
+      const apply = event.target.closest("[data-apply-preset]");
+      if (apply) applyRelationshipPreset(apply);
     });
     async function toggleManagementSession(button) {
       const userId = decodeURIComponent(button.dataset.managementToggle || "");
@@ -1495,6 +1301,7 @@
       const windowId = session?.umo || userId;
       if (!userId || !session || pendingManagementToggles.has(windowId)) return;
       const enabled = button.dataset.enableNext === "true";
+      discardPreset();
       pendingManagementToggles.add(windowId);
       showError();
       renderManagement();
@@ -1687,172 +1494,100 @@
           : health.operation_mode !== "observe"
             ? "档案重建只在 observe 模式可用。"
             : !state.rebuild_plan?.calls ? "尚无可重放的完整周期记录。" : "先核对分析次数，再按保留消息预览。";
+      const available = state.enabled && !state.legacy;
+      const stage = named(stageNames, state.effective_relationship_stage || state.relationship_stage);
+      const nextJudge = roundSequence + (roundSequence % 2 ? 1 : 2);
+      const cycleLabel = !state.analysis_enabled ? "当前暂停分析"
+        : `下一次${nextJudge === nextDeepRound ? "大" : "小"}总结 · 第 ${nextJudge} 轮`;
+      const stateLabel = state.legacy ? "旧档待认领" : state.enabled ? "陪伴已开启" : "陪伴已关闭";
+      const projectionHint = state.legacy ? "归属未确认，暂不生成关系提示。" : !state.enabled
+        ? "本窗口已关闭，不注入、不记录、不分析。"
+        : health.operation_mode === "active"
+        ? health.capture_enabled === false ? "只读旧档案，不记录新消息。" : "按当前档案编译，供下次请求参考。"
+        : "观察模式 · 仅预览，不写入主模型请求。";
       dashboard.innerHTML = `<div class="grid">
-        <section class="panel wide hero-panel">
-          <div class="identity">
+        <section class="panel hero-panel ${portraitTone}">
+          <div class="identity" tabindex="-1">
             <div class="identity-main">
-              <span class="avatar">${esc(initial(state.sender_id))}</span>
+              <span class="avatar" aria-hidden="true">${esc(initial(state.sender_id))}</span>
               <div class="identity-title">
                 <h2>${esc(state.sender_id || state.user_id)}</h2>
-                <p class="muted">${esc(state.platform || "未知实例")} · ${esc(state.persona_id || (state.legacy ? "旧档待认领" : state.session_type || "私聊"))}</p>
+                <p>${esc(state.platform || "未知实例")} · ${esc(state.persona_id || (state.legacy ? "旧档待认领" : state.session_type || "私聊"))}</p>
               </div>
             </div>
-            <span class="pill">${esc(named(stageNames, state.relationship_stage))}</span>
+            <div class="quick-nav">
+              <button data-jump="record" type="button">看对话</button>
+              <button data-jump="diagnostics" type="button">诊断${diagnosticsAnomaly ? " ·" : ""}</button>
+            </div>
           </div>
           ${changeSummary(state, messageItems, uiState)}
           <div class="metrics">
-            ${metric("熟悉度", state.familiarity, semantics.familiarity, 0, 100, "#77819e")}
-            ${metric("信任度", state.trust, semantics.trust, 0, 100, "#c1915a")}
-            ${metric("亲和度", state.affinity, semantics.affinity, -100, 100, "#b46676")}
+            ${metric("熟悉度", state.familiarity, semantics.familiarity, 0, 100, "var(--metric-1)")}
+            ${metric("信任度", state.trust, semantics.trust, 0, 100, "var(--metric-2)")}
+            ${metric("亲和度", state.affinity, semantics.affinity, -100, 100, "var(--metric-3)")}
           </div>
-          <div class="status-strip">
-            <div class="status-card ${state.active_injection ? "tone-success" : ""}">
-              <span class="status-label">关系提示</span>
-              <span class="status-value">${state.legacy ? "未认领 · 不注入" : !state.enabled ? "本窗口已关闭" : state.active_injection ? (health.capture_enabled === false ? "只读旧档" : "启用关系提示") : "仅观察 · 不注入"}</span>
-              <span class="status-detail">${esc(health.operation_mode || "-")} mode · 第 ${esc(state.round_sequence ?? 0)} 轮</span>
+
+          <section class="sheet-section">
+            <div class="section-head">
+              <h3 lang="zh-CN" title="Relationship portrait"><i class="folio" aria-hidden="true">01</i>关系侧写</h3>
+              <span class="pill">${esc(stage)} · ${esc(named(postureNames, state.posture))}</span>
             </div>
-            <div class="status-card ${analysisRunning ? "tone-warning" : ""}">
-              <span class="status-label">最近分析</span>
-              <span class="status-value">${esc(analysisRunning ? named(analysisKindNames, state.last_analysis_kind) + "运行中" : named(analysisStatusNames, state.last_analysis_status))}</span>
-              <span class="status-detail">${state.last_analysis_round ? `最近覆盖第 ${esc(state.last_analysis_round)} 轮` : "尚无分析记录"}</span>
+            <div class="editorial-signals" aria-label="关系关键状态">
+              <span>${esc(named(bondStatusNames, state.bond_status))}</span>
+              <span>${esc(issue ? `${named(issueNames, issue.kind)} · ${named(phaseNames, issue.phase)}` : "无待处理问题")}</span>
+              ${state.silence_count ? `<span>沉默请求 ${esc(state.silence_count)} 次</span>` : ""}
             </div>
-            <div class="status-card ${feelingTone}">
-              <span class="status-label">上次感受</span>
-              <span class="status-value">${esc(feelingStatus)}</span>
-              <span class="status-detail">${esc(currentFeeling || "档案尚未形成第一人称态度")}</span>
-            </div>
-          </div>
-        </section>
-        <section class="panel wide editorial-card ${portraitTone}">
-          <div class="section-head">
-            <div>
-              <div class="section-kicker">Relationship portrait</div>
-              <h2>关系侧写</h2>
-            </div>
-            <span class="pill">${esc(named(stageNames, state.effective_relationship_stage))}</span>
-          </div>
-          <div class="editorial-signals" aria-label="关系关键状态">
-            <div class="editorial-signal">
-              <span>姿态</span>
-              <strong>${esc(named(postureNames, state.posture))}</strong>
-            </div>
-            <div class="editorial-signal">
-              <span>实际阶段</span>
-              <strong>${esc(named(stageNames, state.effective_relationship_stage))}</strong>
-            </div>
-            <div class="editorial-signal">
-              <span>正式身份</span>
-              <strong>${esc(named(bondStatusNames, state.bond_status))}</strong>
-            </div>
-            <div class="editorial-signal">
-              <span>当前问题</span>
-              <strong>${esc(issue
-                ? `${named(issueNames, issue.kind)} · ${named(phaseNames, issue.phase)}`
-                : "无待处理问题")}</strong>
-            </div>
-            <div class="editorial-signal">
-              <span>沉默请求</span>
-              <strong>${state.silence_count
-                ? `${state.silence_count} 次${state.last_silence_event ? ` · 最近 ${state.last_silence_event.duration_minutes} 分钟` : ""}`
-                : "无记录"}</strong>
-            </div>
-          </div>
-          <div class="portrait-layout">
-            <div class="portrait-primary">
-              <div class="portrait-lead">
-                <span class="portrait-label">关系现状</span>
-                <strong>${esc(semantics.overall || "关系语义尚未形成")}</strong>
-              </div>
-              <div class="portrait-copy">
-                <article class="narrative-block">
-                  <span class="portrait-label">关系摘要</span>
-                  <p>${esc(state.relationship_summary || "尚未形成关系总结")}</p>
-                </article>
-                <article class="narrative-block feeling-quote">
-                  <span class="portrait-label">当前感受</span>
-                  <p>${esc(currentFeeling || "尚未形成明确感受")}</p>
-                </article>
-              </div>
-            </div>
-            <aside class="portrait-meta" aria-label="关系辅助信息">
+            <article class="narrative-block">
+              <span>关系摘要</span>
+              <p>${esc(state.relationship_summary || "尚未形成关系总结")}</p>
+            </article>
+            <article class="narrative-block feeling-quote">
+              <span>当前感受</span>
+              <p>${esc(currentFeeling || "尚未形成明确感受")}</p>
+            </article>
+            <details class="fold" data-fold="persona" ${uiState.folds.persona ? "open" : ""}>
+              <summary data-focus-key="persona-info">人格与绑定详情</summary>
               ${compactFacts([
-                ["当前人格", state.persona_id],
-                ["人格来源", named(personaSourceNames, state.persona_source)],
+                ["当前人格", state.persona_id], ["人格来源", named(personaSourceNames, state.persona_source)],
                 ["人格解析", state.legacy ? "归属未确认" : state.persona_error || "正常"],
-                ["绑定窗口", state.bond_user_id],
-                ["绑定时间", time(state.bond_bound_at)],
-                ["问题摘要", issue?.summary],
-                ["轻提醒", light
-                  ? `${named(signalNames, light.signal)} · ${named(reminderNames, light.reminder)}`
-                  : ""],
+                ["私聊窗口", state.umo || state.user_id], ["正式身份", named(bondStatusNames, state.bond_status)],
+                ["绑定窗口", state.bond_user_id], ["绑定时间", time(state.bond_bound_at)],
+                ["实际阶段", stage], ["关系现状", semantics.overall], ["当前问题", issue?.summary],
+                ["轻提醒", light ? `${named(signalNames, light.signal)} · ${named(reminderNames, light.reminder)}` : ""],
               ])}
-            </aside>
-          </div>
-        </section>
-        <section class="panel wide">
-          <div class="section-head">
-            <div>
-              <div class="section-kicker">Interaction rhythm</div>
-              <h2>互动节奏</h2>
+            </details>
+          </section>
+
+          <section class="sheet-section rhythm">
+            <div class="section-head">
+              <h3 title="Interaction rhythm"><i class="folio" aria-hidden="true">02</i>互动节奏</h3>
+              <span class="muted">${esc(cycleLabel)}</span>
             </div>
-            <span class="runtime-badge ${state.enabled ? "enabled" : ""}">
-              ${state.legacy ? "旧档待认领" : state.enabled ? "陪伴已开启" : "陪伴已关闭"}
-            </span>
-          </div>
-          <div class="rhythm-layout">
-            <div class="cycle-card">
-              <div class="cycle-heading">
-                <div>
-                  <span>六轮大总结周期</span>
-                  <strong>下一次在第 ${esc(nextDeepRound)} 轮</strong>
+            <div class="cycle-track" role="img" aria-label="六轮大总结周期，已经完成 ${cycleProgressRounds} 轮">
+              <div class="cycle-fill" style="--cycle-progress:${cycleProgress}%"></div>
+            </div>
+            <div class="cycle-steps">
+              <span>已完成 ${esc(roundSequence)} 轮</span>
+              <span>${state.analysis_enabled ? `距第 ${nextDeepRound} 轮大总结还差 ${roundsUntilDeep} 轮` : esc(stateLabel)}</span>
+            </div>
+            <details class="fold" data-fold="history" ${uiState.folds.history ? "open" : ""}>
+              <summary data-focus-key="history">小总结历史 · ${esc(lightHistory.length)} 次</summary>
+              <p class="subhead">本周期从第 ${cycleStart + 1} 轮开始，已记录 ${cycleMessageCount} 条消息。${state.last_deep_round ? `最近结算至第 ${esc(state.last_deep_round)} 轮。` : ""}</p>
+              ${lightHistory.slice().reverse().map(item => `<div class="history-item">
+                <b>第 ${esc(item.source_round)} 轮</b>
+                <div>${esc(named(analysisStatusNames, item.status))}${item.signal && item.signal !== "none"
+                  ? ` · ${esc(named(signalNames, item.signal))}` : ""}
+                  <p class="muted">${esc(item.evidence || "")}</p>
                 </div>
-                <span class="cycle-count">还差 ${esc(roundsUntilDeep)} 轮</span>
-              </div>
-              <div class="cycle-track" aria-label="大总结周期进度">
-                <div class="cycle-fill" style="--cycle-progress:${cycleProgress}%"></div>
-              </div>
-              <div class="cycle-steps"><span>本周期起点</span><span>当前第 ${esc(roundSequence)} 轮</span><span>第 ${esc(nextDeepRound)} 轮</span></div>
-              <div class="cycle-summary">
-                <span>周期起点<strong>第 ${esc(cycleStart + 1)} 轮</strong></span>
-                <span>已推进<strong>${esc(cycleProgressRounds)} / 6</strong></span>
-                <span>周期消息<strong>${esc(cycleMessageCount)} 条</strong></span>
-              </div>
-              <div class="rhythm-meta">${esc(health.operation_mode || "-")} mode · ${esc(health.background_tasks ?? 0)} 个后台任务 · ${esc(state.umo || state.user_id || "-")} · ${esc(state.persona_id || "—")}</div>
-            </div>
-            <div class="rhythm-card">
-              <div class="rhythm-stats">
-                <div class="rhythm-stat"><span>最近大总结</span><strong>第 ${esc(state.last_deep_round ?? 0)} 轮</strong></div>
-                <div class="rhythm-stat"><span>最近分析</span><strong>${esc(state.last_analysis_round
-                  ? `${named(analysisKindNames, state.last_analysis_kind)} · 第 ${state.last_analysis_round} 轮`
-                  : "尚未运行")}</strong></div>
-                <div class="rhythm-stat"><span>分析判断</span><strong>${esc(state.last_analysis_signal
-                  ? `${named(signalNames, state.last_analysis_signal)}${state.last_analysis_confidence ? ` · ${state.last_analysis_confidence}` : ""}`
-                  : "无")}</strong></div>
-                <div class="rhythm-stat"><span>最近注入</span><strong>${state.last_context_injected ? "已注入" : "未注入"}</strong></div>
-              </div>
-              <p class="rhythm-note">${esc(state.last_analysis_note || named(analysisStatusNames, state.last_analysis_status))}</p>
-              <details class="raw-prompt">
-                <summary>小总结历史 · ${esc(lightHistory.length)} 次</summary>
-                <div class="raw-prompt-content">
-                  <pre tabindex="0" data-preserve-scroll="light-history">${esc(jsonView(lightHistory.map(item => ({
-                    round: item.source_round,
-                    status: named(analysisStatusNames, item.status),
-                    signal: named(signalNames, item.signal),
-                    confidence: item.confidence || "-",
-                    evidence: item.evidence || "-",
-                    reminder: named(reminderNames, item.reminder),
-                    code_decision: item.code_decision || {},
-                  }))))}</pre>
-                </div>
-              </details>
-            </div>
-          </div>
+              </div>`).join("")}
+            </details>
+          </section>
           <div class="action-bar">
-            <p>${state.legacy ? "未确认归属的旧档案：可在原私聊先用 /clv2_claim 认领。" :
-                !state.enabled ? "此会话已关闭；如需启用，请前往“相处设置”。" :
-                !state.analysis_enabled ? "私聊捕获已关闭，当前不运行分析。" : "操作仅影响当前人格的这份档案。"}</p>
+            ${!available || !state.analysis_enabled ? `<p class="subhead">${state.legacy ? "请在原私聊先用 /clv2_claim 认领。"
+              : !state.enabled ? "此会话已关闭；如需启用，请前往“相处设置”。" : "私聊捕获已关闭，当前不运行分析。"}</p>` : ""}
             <div class="actions">
-              <button data-action="reflect" type="button" ${reflectBlocked ? "disabled" : ""}>立即大总结</button>
+              <button data-action="reflect" type="button" ${reflectBlocked ? "disabled" : ""}
+                title="只补做已满六轮且尚未结算的大总结">立即大总结</button>
               <button data-action="rebuild" type="button" ${rebuildBlocked ? "disabled" : ""} title="${esc(rebuildTitle)}">预览重建</button>
               <button data-action="reset" class="danger" type="button">重置此档案</button>
             </div>
@@ -1865,12 +1600,10 @@
             </div>
           </div>
         </section>
-        <section class="panel wide editorial-card ${portraitTone}">
+
+        <aside class="panel inspector projection ${portraitTone} ${available ? "" : "compact"}">
           <div class="section-head">
-            <div>
-              <div class="section-kicker">Semantic projection</div>
-              <h2>语义投影</h2>
-            </div>
+            <h2 title="Semantic projection">语义投影</h2>
             <div class="semantic-tabs" role="tablist" aria-label="编译提示词版本">
               <button id="semantic-tab-next" class="semantic-tab" type="button" role="tab"
                 data-semantic-tab="next" data-focus-key="semantic-next"
@@ -1886,14 +1619,10 @@
           </div>
           <div id="semantic-panel-next" class="semantic-panel" role="tabpanel"
             aria-labelledby="semantic-tab-next" ${semanticTab === "next" ? "" : "hidden"}>
-            <p class="semantic-note">${esc(state.legacy ? "旧档案归属待确认，暂不生成关系提示。" : !state.enabled
-              ? "此 UMO 已关闭；不会注入、记录或调用陪伴分析模型。"
-              : health.operation_mode === "active"
-                ? "依据当前档案即时生成；下一轮会注入同类内容。"
-                : "依据当前档案即时生成；observe 模式只预览，不会注入。")}</p>
-            ${semanticProjection(nextPrompt)}
+            <p class="semantic-note">${esc(projectionHint)}</p>
+            ${available ? semanticProjection(nextPrompt) : ""}
             <details class="raw-prompt" data-profile-disclosure="raw-prompt"
-              data-raw-prompt="next" ${uiState.rawPromptOpen.next ? "open" : ""}>
+              data-raw-prompt="next" ${available ? "" : "hidden"} ${uiState.rawPromptOpen.next ? "open" : ""}>
               <summary data-focus-key="raw-next">查看下一轮原始提示词</summary>
               <div class="raw-prompt-content">
                 <div class="raw-prompt-toolbar">
@@ -1907,9 +1636,9 @@
           <div id="semantic-panel-previous" class="semantic-panel" role="tabpanel"
             aria-labelledby="semantic-tab-previous" ${semanticTab === "previous" ? "" : "hidden"}>
             <p class="semantic-note">${!state.last_compiled_context ? "尚无编译记录。" : state.last_context_injected ? "这份关系提示已写入当时的请求；不代表模型一定采用。" : "这是预览记录，没有写入主模型请求。"}</p>
-            ${semanticProjection(previousPrompt)}
+            ${state.last_compiled_context ? semanticProjection(previousPrompt) : ""}
             <details class="raw-prompt" data-profile-disclosure="raw-prompt"
-              data-raw-prompt="previous" ${uiState.rawPromptOpen.previous ? "open" : ""}>
+              data-raw-prompt="previous" ${state.last_compiled_context ? "" : "hidden"} ${uiState.rawPromptOpen.previous ? "open" : ""}>
               <summary data-focus-key="raw-previous">查看上一轮原始提示词</summary>
               <div class="raw-prompt-content">
                 <div class="raw-prompt-toolbar">
@@ -1920,14 +1649,37 @@
               </div>
             </details>
           </div>
-        </section>
-        <section class="panel wide">
+          <div class="sheet-section">
+            <div class="section-head">
+              <h3>运行状态</h3>
+              <span class="muted">${esc(stateLabel)}</span>
+            </div>
+            <div class="status-strip">
+              <div class="status-card">
+                <span>关系提示</span>
+                <strong>${state.legacy ? "未认领 · 不注入" : !state.enabled ? "本窗口已关闭"
+                  : state.active_injection ? (health.capture_enabled === false ? "只读旧档" : "正式注入") : "仅观察 · 不注入"}</strong>
+              </div>
+              <div class="status-card">
+                <span>最近分析</span>
+                <strong>${state.last_analysis_round ? `第 ${esc(state.last_analysis_round)} 轮 · ` : ""}${esc(named(analysisStatusNames, state.last_analysis_status))}</strong>
+              </div>
+              <div class="status-card ${feelingTone}">
+                <span>上次感受</span>
+                <strong>${esc(feelingStatus)}</strong>
+              </div>
+            </div>
+            <p class="runtime-note">${esc(state.last_analysis_note || (state.analysis_enabled ? (state.last_analysis_round ? "可展开小总结历史，也可在诊断中查看分析依据。" : "完成两个来回后，会有第一次小总结。") : "当前不运行关系分析。"))}</p>
+          </div>
+        </aside>
+
+        <section class="panel wide record" tabindex="-1">
           <div class="section-head">
             <div>
               <div class="section-kicker">Conversation record</div>
               <h2>互动记录</h2>
             </div>
-            <span class="pill">已加载 ${esc(messageItems.length)} 条</span>
+            <div class="quick-nav"><span class="muted">已加载 ${esc(messageItems.length)} 条</span><button type="button" data-jump="top">回到档案 ↑</button></div>
           </div>
           ${messages(messageItems, uiState.messagesExpanded)}
         </section>
@@ -1992,6 +1744,10 @@
                 ])}
               </section>
               <section class="diagnostic-card wide">
+                <h3>最近小总结的证据与裁决</h3>
+                <pre tabindex="0" data-preserve-scroll="light-history">${esc(jsonView(lightHistory))}</pre>
+              </section>
+            <section class="diagnostic-card wide">
                 <h3>拒答事件 · 模型请求，未核实执行结果</h3>
                 ${facts([
                   ["累计次数", state.silence_count ?? 0],
@@ -2041,8 +1797,8 @@
           apiGet(path("messages"), { user_id: userId, limit: 40 }),
           apiGet(path("health")),
         ]);
-        lastHealth = health;
         if (generation !== refreshGeneration || input.value.trim() !== userId || state.user_id !== userId) return;
+        lastHealth = health;
         if (silent && (hasTextSelection() || isEditing())) {
           updateLiveStatus();
           return;
@@ -2068,7 +1824,7 @@
       renderBridgeControl();
     }
     async function syncLive(silent = true) {
-      if (document.hidden || loading || autoSyncing || (silent && (pendingAction || busyAction))) return;
+      if (document.hidden || loading || autoSyncing || (silent && (pendingAction || busyAction || draftPreset))) return;
       if (silent && (hasTextSelection() || isEditing())) {
         updateLiveStatus();
         return;
@@ -2110,6 +1866,18 @@
       lastDashboardFingerprint = "";
       dashboard.innerHTML = '<section class="panel"><div class="empty">正在读取档案…</div></section>';
     }
+    function jumpToSection(key) {
+      const target = key === "record" ? dashboard.querySelector(".record")
+        : key === "diagnostics" ? dashboard.querySelector(".diagnostics-shell")
+        : dashboard.querySelector(".identity");
+      if (!target) return;
+      if (target.matches("details")) target.open = true;
+      const focus = target.matches("details") ? target.querySelector("summary") : target;
+      focus.focus({ preventScroll: true });
+      if (key === "top") window.scrollTo(0, 0);
+      else target.scrollIntoView({ block: "start" });
+    }
+
     function askAction(name, preview = null) {
       cancelAction();
       const state = displayed;
@@ -2197,13 +1965,18 @@
       }
     }
     document.addEventListener("keydown", event => {
-      if (event.key === "Escape") cancelAction();
+      if (event.key === "Escape") { cancelAction(); discardPreset(); }
     });
 
-    $("#refresh").addEventListener("click", () => syncLive(false));
+    $("#refresh").addEventListener("click", () => { discardPreset(); syncLive(false); });
     profileSearch.addEventListener("input", () => renderProfiles(profileSearch.value));
-    managementSearch.addEventListener("input", renderManagement);
-    managementSort.addEventListener("change", renderManagement);
+    function changeFilter() {
+      draftPreset = null;
+      renderManagement();
+      updateLiveStatus();
+    }
+    managementSearch.addEventListener("input", changeFilter);
+    managementSort.addEventListener("change", changeFilter);
     document.querySelector(".view-tabs").addEventListener("keydown", event => {
       if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
       const nextView = activeView === "profile" ? "management" : "profile";
@@ -2250,6 +2023,7 @@
       }
       const filter = event.target.closest("[data-status-filter]");
       if (filter) {
+        discardPreset();
         managementFilter = filter.dataset.statusFilter || "all";
         renderManagement();
         return;
@@ -2266,11 +2040,14 @@
       }
       const openProfile = event.target.closest("[data-open-profile]");
       if (openProfile) {
+        profileSearch.value = "";
         selectProfile(decodeURIComponent(openProfile.dataset.openProfile || ""));
         setActiveView("profile");
         refresh({ preserveScroll: false, force: true });
         return;
       }
+      const jump = event.target.closest("[data-jump]");
+      if (jump) return jumpToSection(jump.dataset.jump);
       const profile = event.target.closest("[data-user-id]");
       if (profile) {
         selectProfile(decodeURIComponent(profile.dataset.userId));

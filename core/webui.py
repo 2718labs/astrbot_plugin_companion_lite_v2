@@ -194,6 +194,7 @@ class WebUIController:
                 "capture_enabled": self.plugin.plugin_config.enable_message_capture,
                 "active_injection": self.plugin.plugin_config.active,
                 "background_tasks": len(self.plugin._background_tasks),
+                "relationship_presets": RELATIONSHIP_PRESETS,
                 "silence_bridge": self.plugin.silence_bridge.payload(),
             }
         )
@@ -266,10 +267,10 @@ class WebUIController:
         user_id = body.get("user_id")
         if not isinstance(user_id, str) or not user_id.strip():
             return web_mod.json_response({"error": "user_id_required"})
-        result = await self.apply_preset(user_id.strip(), body.get("preset"))
+        result = await self.apply_preset(user_id.strip(), body.get("preset"), expected_updated_at=body.get("updated_at"))
         return web_mod.json_response(result)
 
-    async def apply_preset(self, user_id: str, preset: str) -> dict[str, Any]:
+    async def apply_preset(self, user_id: str, preset: str, *, expected_updated_at: float | None = None) -> dict[str, Any]:
         """与分析及消息写入串行，只修改三轴，后续互动照常演化。"""
         if not isinstance(preset, str) or preset not in RELATIONSHIP_PRESETS:
             return {"ok": False, "error": "invalid_preset"}
@@ -278,6 +279,10 @@ class WebUIController:
                 return {"ok": False, "error": "unknown_umo", "user_id": user_id}
             if self.plugin.persona.scoped and not self.plugin.storage.profile_owner(user_id)[1]:
                 return {"ok": False, "error": "analysis_unavailable"}
+            if expected_updated_at is not None:
+                _, updated_at = self.plugin.storage.get_state_record(user_id)
+                if type(expected_updated_at) not in (int, float) or updated_at != expected_updated_at:
+                    return {"ok": False, "error": "profile_changed", "user_id": user_id}
             state = await self.plugin._load_state(user_id)
             if state.active_issue:
                 state.active_issue.discard_refund()

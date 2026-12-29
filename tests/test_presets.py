@@ -135,3 +135,22 @@ def test_preset_api_waits_for_analysis_and_saves_latest_state(plugin, monkeypatc
         await plugin.terminate()
 
     asyncio.run(run())
+
+
+def test_preset_rechecks_the_version_shown_before_commit(plugin):
+    async def run():
+        await plugin.initialize()
+        uid = "test:FriendMessage:preset"
+        state = await plugin._load_state(uid)
+        _, earlier = plugin.storage.get_state_record(uid)
+        state.trust += 20
+        plugin._save_state(state)
+        result = await plugin.webui.apply_preset(uid, "friend", expected_updated_at=earlier)
+        assert not result["ok"] and result["error"] == "profile_changed"
+        assert (await plugin._load_state(uid)).trust == 70
+        _, latest = plugin.storage.get_state_record(uid)
+        assert (await plugin.webui.apply_preset(uid, "friend", expected_updated_at=latest))["ok"]
+        assert (await plugin._load_state(uid)).trust == 75
+        await plugin.terminate()
+
+    asyncio.run(run())
