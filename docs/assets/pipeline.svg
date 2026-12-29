@@ -122,7 +122,7 @@
     <text x="15" y="16" text-anchor="middle" class="step" fill="#FFFFFF">02</text>
     <text x="43" y="17" class="lane-title">主人格回复后 · 关系学习</text>
   </g>
-  <text x="955" y="423" class="lane-note">分析结果从下一轮开始生效</text>
+  <text x="955" y="423" class="lane-note">结果写入后供后续回复参考</text>
 
   <g filter="url(#shadow)">
     <rect x="76" y="453" width="170" height="112" rx="17" fill="#FFFFFF" stroke="#D7EDE4"/>
@@ -134,12 +134,12 @@
     <rect x="276" y="453" width="230" height="112" rx="17" fill="#FFFFFF" stroke="#D7EDE4"/>
     <circle cx="301" cy="478" r="13" fill="#DDF4EA"/>
     <text x="301" y="482" text-anchor="middle" class="step" fill="#177453">2</text>
-    <text x="296" y="510" class="node-title">按轮次分析</text>
+    <text x="296" y="510" class="node-title">每六轮一个周期</text>
     <g transform="translate(296 527)">
       <rect width="82" height="20" rx="10" fill="#E7F7F0"/>
-      <text x="41" y="14" text-anchor="middle" class="chip" fill="#177453">轻分析 · 每 2 轮</text>
+      <text x="41" y="14" text-anchor="middle" class="chip" fill="#177453">轻 · 第 2、4 轮</text>
       <rect x="88" width="94" height="20" rx="10" fill="#DDF4EA"/>
-      <text x="135" y="14" text-anchor="middle" class="chip" fill="#116849">深分析 · 每 6 轮</text>
+      <text x="135" y="14" text-anchor="middle" class="chip" fill="#116849">深 · 第 6 轮</text>
     </g>
 
     <rect x="536" y="453" width="170" height="112" rx="17" fill="#FFFFFF" stroke="#D7EDE4"/>

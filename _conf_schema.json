@@ -1,7 +1,7 @@
 {
   "Basic_Settings": {
     "description": "基础设置",
-    "hint": "默认先观察真实对话，只记录和分析；确认关系判断稳定后再切换 active。",
+    "hint": "默认 observe 会保存近期私聊并调用分析模型，但不注入。请先核对模型提供商和捕获设置。",
     "type": "object",
     "items": {
       "operation_mode": {
@@ -13,7 +13,7 @@
       },
       "enable_message_capture": {
         "description": "启用私聊捕获",
-        "hint": "关闭后不记录新互动，也不触发反思。",
+        "hint": "关闭后不采集新互动，也不做严重复核、自动或手动分析。active 仍可只读已有档案；彻底停用某个窗口请在相处设置中关闭它。",
         "type": "bool",
         "default": true
       },
@@ -30,7 +30,7 @@
       },
       "max_buffer_rounds": {
         "description": "保留完整轮次数",
-        "hint": "只影响 V2 独立消息缓冲。",
+        "hint": "按私聊窗口和人格分别保留，范围 12–120 轮。裁掉的历史无法用重建恢复。",
         "type": "int",
         "default": 24
       }
@@ -38,19 +38,19 @@
   },
   "Reflection_Settings": {
     "description": "关系反思",
-    "hint": "轻分析固定每2轮运行；深分析固定每6轮运行，并综合最近最多20条已完成消息。",
+    "hint": "每六个完整来回，第 2、4 轮做轻分析，第 6 轮只做深分析。严重事件按需另行复核，每周期最多两次。",
     "type": "object",
     "items": {
       "reflection_provider_id": {
         "description": "反思 LLM 提供商 ID",
-        "hint": "留空使用当前默认提供商。",
+        "hint": "留空使用默认模型。明确指定但不可用时，本次分析暂停，不向其他提供商转发。",
         "type": "string",
         "_special": "select_provider",
         "default": ""
       },
       "persona_prompt": {
         "description": "人格参考",
-        "hint": "可显式提供主人格；留空时临时采用当轮主请求的人格参考。只用于形成第一人称可修订感受，不授予自由回复权限。",
+        "hint": "深分析使用的参考，最多 2,000 字。此处填写的文本会跨人格共用；留空只取可用的当前人格文本，不截取主请求的系统提示。",
         "type": "text",
         "default": ""
       }
@@ -77,7 +77,7 @@
     "items": {
       "bridge_polite_silence": {
         "description": "接管 polite_silence 拒答注入",
-        "hint": "需同时安装并启用 astrbot_plugin_polite_silence 1.2.0+；未安装或缺少私聊独立概率字段时自动降级为不注入。",
+        "hint": "需启用 polite_silence 1.2.0+、active 模式和私聊捕获。接管期间上游所有私聊的概率提示暂停，群聊不变；模型提出的沉默请求不代表实际执行。",
         "type": "bool",
         "default": false
       },
