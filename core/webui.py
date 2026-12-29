@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import functools
 import time
+import uuid
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import unquote
 
@@ -31,12 +33,21 @@ RELATIONSHIP_PRESETS = {
 PAGE_PREFIX = "/astrbot_plugin_companion_lite_v2/page"
 
 
+@dataclass(frozen=True)
+class _RebuildPreview:
+    ticket: str
+    revision: str
+    expires: float
+    state: RelationshipState
+
+
 class WebUIController:
     """调试页 Web API 与档案管理操作：注册路由、查询/重置/重建关系档案。"""
 
     def __init__(self, plugin) -> None:
         """持有插件引用；路由在插件初始化时注册。"""
         self.plugin = plugin
+        self._previews: dict[str, _RebuildPreview] = {}
 
     @staticmethod
     def _guarded(handler):
@@ -129,8 +140,10 @@ class WebUIController:
         user_id = await self.resolve_user_id()
         if not user_id:
             return web_mod.json_response({"error": "user_id_required"})
+        if not self.plugin.storage.has_state(user_id):
+            return web_mod.json_response({"error": "unknown_umo"})
         state = await self.plugin._load_state(user_id)
-        resolution = await self.plugin.persona.resolve_persona_id(user_id)
+        resolution = await self.plugin.persona.for_profile(user_id)
         return web_mod.json_response(self.state_payload(state, resolution))
 
     async def api_sessions(self):
@@ -144,7 +157,9 @@ class WebUIController:
             sessions.append(
                 {
                     "user_id": state.user_id,
-                    **self.identity_parts(state.user_id),
+                    **self.identity_parts(item.get("umo") or state.user_id),
+                    "persona_id": item.get("persona_id", ""),
+                    "legacy": bool(self.plugin.persona.scoped and not item.get("persona_id")),
                     "round_sequence": state.round_sequence,
                     "relationship_stage": state.relationship_stage,
                     "familiarity": state.familiarity,
@@ -175,11 +190,30 @@ class WebUIController:
                 "plugin_id": "astrbot_plugin_companion_lite_v2",
                 "version": __version__,
                 "operation_mode": self.plugin.plugin_config.operation_mode,
+                "capture_enabled": self.plugin.plugin_config.enable_message_capture,
                 "active_injection": self.plugin.plugin_config.active,
                 "background_tasks": len(self.plugin._background_tasks),
                 "silence_bridge": self.plugin.silence_bridge.payload(),
             }
         )
+
+    def profile_revision(self, user_id: str) -> str:
+        """确认绑定到同一档案、人格、消息集和状态。监控页刷新不修改版本。"""
+        storage = self.plugin.storage
+        _, updated_at = storage.get_state_record(user_id)
+        count, last_id = storage.get_message_revision(user_id)
+        _, owner = storage.profile_owner(user_id)
+        bond = storage.get_bond(owner)
+        bound_at = bond["bound_at"] if bond else 0
+        return f"{user_id}/{updated_at}/{count}/{last_id}/{bound_at}/{int(storage.is_user_enabled(user_id))}/{owner}"
+
+    @staticmethod
+    async def _action_body() -> dict:
+        try:
+            body = await web_mod.request.json({}) if web_mod.request is not None else None
+        except (ValueError, TypeError, RuntimeError, AttributeError):
+            return {}
+        return body if isinstance(body, dict) else {}
 
     async def api_reset(self):
         """按请求体/查询参数中的 UMO 重置档案。"""
@@ -247,6 +281,8 @@ class WebUIController:
         async with self.plugin._analysis_lock(user_id), self.plugin._response_lock(user_id):
             if not self.plugin.storage.has_state(user_id):
                 return {"ok": False, "error": "unknown_umo", "user_id": user_id}
+            if self.plugin.persona.scoped and not self.plugin.storage.profile_owner(user_id)[1]:
+                return {"ok": False, "error": "analysis_unavailable"}
             state = await self.plugin._load_state(user_id)
             state.familiarity, state.trust, state.affinity = RELATIONSHIP_PRESETS[preset]
             self.plugin._save_state(state)
@@ -259,6 +295,8 @@ class WebUIController:
             return web_mod.json_response({"error": "user_id_required"})
         if not self.plugin.storage.is_user_enabled(user_id):
             return web_mod.json_response({"ok": False, "user_id": user_id, "error": "umo_disabled"})
+        if not self.plugin.can_analyze(user_id) or not self.plugin.storage.has_state(user_id):
+            return web_mod.json_response({"ok": False, "error": "analysis_unavailable"})
         state = await self.plugin._load_state(user_id)
         target_round = (state.round_sequence // 6) * 6
         if target_round <= 0:
@@ -269,19 +307,23 @@ class WebUIController:
         return web_mod.json_response({"ok": ok, "user_id": user_id, "target_round": target_round})
 
     async def api_rebuild(self):
-        """observe 模式下按既有消息重建关系档案。"""
-        user_id = await self.resolve_user_id()
-        if not user_id:
-            return web_mod.json_response({"error": "user_id_required"})
-        ok, error, state = await self.rebuild_profile(user_id)
-        payload: dict[str, Any] = {
-            "ok": ok,
-            "user_id": user_id,
-            "error": error,
-        }
-        if state is not None:
-            resolution = await self.plugin.persona.resolve_persona_id(user_id)
-            payload["state"] = self.state_payload(state, resolution)
+        """两阶段重建：预览只计算，确认仅使用原票据与同一档案版本，不额外调用模型。"""
+        body = await self._action_body()
+        uid = str(body.get("user_id") or "").strip()
+        stage = body.get("stage")
+        revision = body.get("profile_revision")
+        if not uid or not self.plugin.storage.has_state(uid):
+            return web_mod.json_response({"ok": False, "error": "unknown_umo"})
+        if not revision or stage not in ("preview", "apply"):
+            return web_mod.json_response({"ok": False, "error": "confirmation_required"})
+        ok, error, state = await self.rebuild_profile(
+            uid, expected_revision=revision, preview=stage == "preview", ticket=body.get("ticket") or ""
+        )
+        payload = {"ok": ok, "user_id": uid, "error": error}
+        if ok and state:
+            if stage == "preview":
+                payload["ticket"] = self._previews[uid].ticket
+            payload["state"] = self.state_payload(state, await self.plugin.persona.for_profile(uid))
         return web_mod.json_response(payload)
 
     async def api_silence_bridge(self):
@@ -343,11 +385,12 @@ class WebUIController:
             return {"ok": False, "error": "unknown_umo", "user_id": user_id}
         async with self.plugin._analysis_lock(user_id), self.plugin._response_lock(user_id):
             if not enabled:
-                queue = self.plugin.reflection_service.queues.get(user_id)
-                if queue is not None:
-                    queue.clear()
-                self.plugin.reflection_service.queues.pop(user_id, None)
-                self.plugin._persona_by_user.pop(user_id, None)
+                for profile in self.plugin.storage.window_profiles(user_id):
+                    queue = self.plugin.reflection_service.queues.pop(profile, None)
+                    if queue is not None:
+                        queue.clear()
+                    self.plugin._persona_by_user.pop(profile, None)
+                    self._previews.pop(profile, None)
             self.plugin.storage.set_user_enabled(user_id, enabled)
         return {
             "ok": True,
@@ -356,27 +399,30 @@ class WebUIController:
             "active_injection": bool(self.plugin.plugin_config.active and enabled),
         }
 
-    async def reset_user(self, user_id: str) -> dict[str, int]:
-        """重置指定 UMO 的消息、档案、队列与绑定，返回删除统计。"""
-        async with self.plugin._analysis_lock(user_id):
-            queue = self.plugin.reflection_service.queues.get(user_id)
+    async def reset_user(self, user_id: str, expected_revision: str = "") -> dict[str, int] | None:
+        """仅重置目标档案及对应人格的本窗口绑定；同一窗口其他人格和总开关不变。"""
+        async with self.plugin._analysis_lock(user_id), self.plugin._response_lock(user_id):
+            if expected_revision and self.profile_revision(user_id) != expected_revision:
+                return None
+            queue = self.plugin.reflection_service.queues.pop(user_id, None)
             if queue is not None:
                 queue.clear()
-            self.plugin.reflection_service.queues.pop(user_id, None)
             self.plugin._persona_by_user.pop(user_id, None)
-            async with self.plugin._response_lock(user_id):
-                before_messages = len(self.plugin.storage.get_recent_messages(user_id, limit=10000))
-                before_rounds = self.plugin.storage.get_max_completed_round(user_id)
-                self.plugin.storage.reset_user(user_id)
-                self.plugin._save_state(RelationshipState(user_id=user_id))
-                return {
-                    "messages_deleted": before_messages,
-                    "rounds_deleted": before_rounds,
-                }
+            self._previews.pop(user_id, None)
+            before_messages, _ = self.plugin.storage.get_message_revision(user_id)
+            before_rounds = self.plugin.storage.get_max_completed_round(user_id)
+            self.plugin.storage.reset_user(user_id, keep_unassigned_bonds=self.plugin.persona.scoped)
+            self.plugin._save_state(RelationshipState(user_id=user_id))
+            return {"messages_deleted": before_messages, "rounds_deleted": before_rounds}
 
     async def reset_response(self, user_id: str):
-        """执行重置并返回重置后的状态摘要。"""
-        deleted = await self.reset_user(user_id)
+        body = await self._action_body()
+        revision = body.get("profile_revision")
+        if not revision or body.get("user_id") != user_id:
+            return web_mod.json_response({"ok": False, "error": "confirmation_required"})
+        deleted = await self.reset_user(user_id, revision)
+        if deleted is None:
+            return web_mod.json_response({"ok": False, "error": "profile_changed"})
         state = await self.plugin._load_state(user_id)
         remaining_messages = len(self.plugin.storage.get_recent_messages(user_id, limit=10000))
         return web_mod.json_response(
@@ -390,42 +436,79 @@ class WebUIController:
             }
         )
 
-    async def rebuild_profile(self, user_id: str) -> tuple[bool, str, RelationshipState | None]:
-        """observe 模式下逐轮重放分析并原子替换档案；失败保留原档案。"""
-        if not self.plugin.storage.is_user_enabled(user_id):
-            return False, "umo_disabled", None
-        if self.plugin.plugin_config.operation_mode != "observe":
-            return False, "observe_mode_required", None
+    def rebuild_plan(self, user_id: str) -> dict[str, Any]:
+        storage = self.plugin.storage
+        targets = storage.replay_rounds(user_id, self.plugin.plugin_config.max_buffer_rounds)
+        return {
+            "first": targets[0] - 1 if targets else None,
+            "last": storage.get_max_completed_round(user_id),
+            "calls": len(targets),
+            "partial": bool(targets and targets[0] > 2),
+        }
+
+    async def rebuild_profile(
+        self, user_id: str, *, expected_revision: str = "", preview: bool = False, ticket: str = ""
+    ) -> tuple[bool, str, RelationshipState | None]:
+        """只重放仍有配对消息的周期。写入前核对原状态；Web 请求需先预览再确认。"""
         async with self.plugin._analysis_lock(user_id):
+            if not self.plugin.storage.is_user_enabled(user_id):
+                return False, "umo_disabled", None
+            if not self.plugin.can_analyze(user_id):
+                return False, "analysis_unavailable", None
+            if self.plugin.plugin_config.operation_mode != "observe":
+                return False, "observe_mode_required", None
+            if not self.plugin.storage.has_state(user_id):
+                return False, "unknown_umo", None
+            version = self.profile_revision(user_id)
+            if expected_revision and version != expected_revision:
+                return False, "profile_changed", None
             current_state = await self.plugin._load_state(user_id)
-            persona_resolution = await self.plugin.persona.resolve_persona_id(user_id)
+            persona_resolution = await self.plugin.persona.for_profile(user_id)
             relationship_role = self.plugin.persona.relationship_role(current_state, persona_resolution)
             if relationship_role == "bonded":
                 return False, "bonded_rebuild_forbidden", None
             _, revision = self.plugin.storage.get_state_record(user_id)
             if revision is None:
                 return False, "state_revision_missing", None
-            message_revision = self.plugin.storage.get_message_revision(user_id)
+            now = time.monotonic()
+            self._previews = {key: value for key, value in self._previews.items() if value.expires > now}
+            proposal = self._previews.get(user_id)
+            if expected_revision and not preview:
+                if not proposal or proposal.ticket != ticket or proposal.revision != version:
+                    return False, "preview_expired", None
+                async with self.plugin._response_lock(user_id):
+                    if self.profile_revision(user_id) != version or self._previews.get(user_id) is not proposal:
+                        return False, "profile_changed", None
+                    if not self.plugin.storage.replace_state_if_revision(user_id, revision, proposal.state.to_dict()):
+                        return False, "atomic_replace_conflict", None
+                    self._previews.pop(user_id, None)
+                    return True, "", proposal.state
+            if preview and proposal and proposal.revision == version:
+                return True, "", proposal.state
             max_round = self.plugin.storage.get_max_completed_round(user_id)
-            if max_round < 2:
+            targets = self.plugin.storage.replay_rounds(user_id, self.plugin.plugin_config.max_buffer_rounds)
+            if not targets:
                 return False, "not_enough_completed_rounds", None
 
             rebuilt = RelationshipState(
-                user_id=user_id,
-                round_sequence=0,
-                former_bond=current_state.former_bond,
+                user_id=user_id, former_bond=current_state.former_bond, last_deep_round=targets[0] - 2,
+                silence_count=current_state.silence_count, last_silence_event=current_state.last_silence_event,
+                last_context_at=current_state.last_context_at, last_context_injected=current_state.last_context_injected,
+                last_compiled_context=current_state.last_compiled_context,
+                severe_window=current_state.severe_window, severe_confirmation_count=current_state.severe_confirmation_count,
+                severe_last_message_hash=current_state.severe_last_message_hash,
             )
             steps: list[dict[str, Any]] = []
             last_model_trace: dict[str, Any] = {}
-            for target_round in range(2, max_round + 1, 2):
+            for target_round in targets:
+                if self.profile_revision(user_id) != version or not self.plugin.can_analyze(user_id):
+                    return False, "profile_changed", None
                 kind = analysis_kind_for_round(target_round)
                 if kind == "deep":
-                    messages = self.plugin.storage.get_recent_messages(
-                        user_id,
-                        limit=20,
-                        up_to_round=target_round,
-                        completed_only=True,
-                    )
+                    messages = self.plugin.storage.get_completed_rounds(user_id, 10, target_round)
+                    messages = [m for m in messages if m["completed_round"] >= targets[0] - 1]
+                    if len(messages) < 12:
+                        return False, "incomplete_cycle", None
                     rebuilt.round_sequence = target_round
                     outcome = await self.plugin.reflection.analyze_deep(
                         rebuilt,
@@ -435,6 +518,8 @@ class WebUIController:
                     )
                 else:
                     messages = self.plugin.reflection_service.light_messages(user_id, target_round, rebuilt)
+                    if not messages:
+                        return False, "incomplete_cycle", None
                     rebuilt.round_sequence = target_round
                     outcome = await self.plugin.reflection.analyze_light(
                         rebuilt,
@@ -506,18 +591,20 @@ class WebUIController:
                 "operation_version": "rebuild-v1",
                 "steps": steps[-6:],
                 "code_decision": {
-                    "message_count": message_revision[0],
+                    "message_count": self.plugin.storage.get_message_revision(user_id)[0],
+                    "first_round": targets[0] - 1,
+                    "analysis_calls": len(targets),
                     "round_sequence": max_round,
                     "atomic_replace": True,
                 },
             }
 
             async with self.plugin._response_lock(user_id):
-                if self.plugin.storage.get_message_revision(user_id) != message_revision:
-                    return False, "new_messages_arrived", None
-                _, current_revision = self.plugin.storage.get_state_record(user_id)
-                if current_revision != revision:
-                    return False, "state_changed_during_rebuild", None
+                if self.profile_revision(user_id) != version:
+                    return False, "profile_changed", None
+                if preview:
+                    self._previews[user_id] = _RebuildPreview(uuid.uuid4().hex, version, time.monotonic() + 300, rebuilt)
+                    return True, "", rebuilt
                 if not self.plugin.storage.replace_state_if_revision(user_id, revision, rebuilt.to_dict()):
                     return False, "atomic_replace_conflict", None
             return True, "", rebuilt
@@ -531,11 +618,16 @@ class WebUIController:
         persona = resolution or PersonaResolution(error="persona_not_resolved")
         bond_debug = self.plugin.persona.bond_debug_payload(state, persona)
         payload = state.to_dict()
-        payload.update(self.identity_parts(state.user_id))
+        umo, owner = self.plugin.storage.profile_owner(state.user_id)
+        payload.update(self.identity_parts(umo))
+        payload["legacy"] = bool(self.plugin.persona.scoped and not owner)
         payload.update(bond_debug)
         enabled = self.plugin.storage.is_user_enabled(state.user_id)
         payload["enabled"] = enabled
-        payload["active_injection"] = bool(self.plugin.plugin_config.active and enabled)
+        payload["active_injection"] = bool(self.plugin.plugin_config.active and enabled and not payload["legacy"])
+        payload["profile_revision"] = self.profile_revision(state.user_id)
+        payload["rebuild_plan"] = self.rebuild_plan(state.user_id)
+        payload["analysis_enabled"] = self.plugin.can_analyze(state.user_id)
         payload["relationship_stage"] = state.relationship_stage
         payload["effective_relationship_stage"] = (
             "familiar"
@@ -551,7 +643,7 @@ class WebUIController:
                 next_round=state.round_sequence + 1,
                 relationship_role=str(bond_debug["relationship_role"] or "unbound"),
             )
-            if enabled
+            if enabled and not payload["legacy"]
             else ""
         )
         return payload

@@ -49,6 +49,7 @@ from .llm import (
 
 
 SYSTEM_COMMAND_RE = re.compile(r"(?:^|\s)/[A-Za-z0-9_\-\u4e00-\u9fff]+(?:\s|$)")
+PROFILE_EXTRA = "_companion_lite_v2_profile"
 PROCESSED_EXTRA = "_companion_lite_v2_processed"
 INTERACTION_KEY_EXTRA = "_companion_lite_v2_interaction_key"
 INJECTED_EXTRA = "_companion_lite_v2_injected"
@@ -89,9 +90,12 @@ class CompanionLiteV2Plugin(Star):
         """标记就绪并补调度插件重载期间错过的深度/轻量分析。"""
         self._initialized = True
         await self.silence_bridge.sync()
+        self.storage.attach_bound_profiles()
+        if not self.plugin_config.enable_message_capture:
+            return
         recovered = 0
         for item in self.storage.list_states():
-            if not bool(item.get("enabled", True)):
+            if not item.get("enabled", True) or (self.persona.scoped and not item.get("persona_id")):
                 continue
             state = RelationshipState.from_dict(
                 item.get("state"),
@@ -126,8 +130,11 @@ class CompanionLiteV2Plugin(Star):
         self._initialized = False
         if self.silence_bridge.managed:
             await self.silence_bridge.sync(force_restore=True)
-        for task in list(self._background_tasks):
+        tasks = list(self._background_tasks)
+        for task in tasks:
             task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
         self.storage.close()
 
     async def _llm_generate(
@@ -139,8 +146,15 @@ class CompanionLiteV2Plugin(Star):
     ) -> LLMCallResult:
         """按 provider 偏好调用分析模型，统一收敛为 LLMCallResult。"""
         try:
-            provider = self.context.get_provider_by_id(provider_id) if provider_id else None
-            provider = provider or self.context.get_using_provider(None)
+            if not self.plugin_config.enable_message_capture:
+                return LLMCallResult(error="capture_disabled")
+            if provider_id:
+                provider = self.context.get_provider_by_id(provider_id)
+                if provider is None:
+                    return LLMCallResult(error="configured_provider_unavailable")
+            else:
+                using = getattr(self.context, "get_using_provider_async", None)
+                provider = await using(None) if callable(using) else self.context.get_using_provider(None)
             if provider is None:
                 return LLMCallResult(error="provider_unavailable")
             async with asyncio.timeout(max(1, int(timeout_seconds))):
@@ -156,14 +170,23 @@ class CompanionLiteV2Plugin(Star):
             logger.warning("[CLV2] 分析LLM调用超时（%s秒）", timeout_seconds)
             return LLMCallResult(error="timeout")
         except Exception as exc:
-            logger.warning("[CLV2] 反思LLM调用失败: %s", exc)
+            logger.warning("[CLV2] 反思LLM调用失败: %s", type(exc).__name__)
             return LLMCallResult(error=type(exc).__name__)
 
+    def can_analyze(self, user_id: str) -> bool:
+        return (
+            self.plugin_config.enable_message_capture
+            and self.storage.is_user_enabled(user_id)
+            and (not self.persona.scoped or bool(self.storage.profile_owner(user_id)[1]))
+        )
+
     def _response_lock(self, user_id: str) -> asyncio.Lock:
-        return self._response_locks.setdefault(user_id, asyncio.Lock())
+        umo, _ = self.storage.profile_owner(user_id)
+        return self._response_locks.setdefault(umo, asyncio.Lock())
 
     def _analysis_lock(self, user_id: str) -> asyncio.Lock:
-        return self._analysis_locks.setdefault(user_id, asyncio.Lock())
+        umo, _ = self.storage.profile_owner(user_id)
+        return self._analysis_locks.setdefault(umo, asyncio.Lock())
 
     @staticmethod
     def _is_private(event: AstrMessageEvent) -> bool:
@@ -245,7 +268,8 @@ class CompanionLiteV2Plugin(Star):
         message_obj = getattr(event, "message_obj", None)
         message_id = str(getattr(message_obj, "message_id", "") or "").strip()
         if message_id:
-            digest = hashlib.sha256(f"{user_id}\0{message_id}".encode("utf-8")).hexdigest()
+            umo, _ = self.storage.profile_owner(user_id)
+            digest = hashlib.sha256(f"{umo}\0{message_id}".encode("utf-8")).hexdigest()
             return f"message:{digest}"
         if hasattr(event, "get_extra"):
             existing = str(event.get_extra(INTERACTION_KEY_EXTRA, "") or "")
@@ -284,7 +308,7 @@ class CompanionLiteV2Plugin(Star):
 
     async def _run_severe_precheck(self, user_id: str, text: str) -> None:
         async with self._response_lock(user_id):
-            if not self.storage.is_user_enabled(user_id):
+            if not self.can_analyze(user_id):
                 return
             state = await self._load_state(user_id)
             candidate = detect_severe_candidate(text, state)
@@ -355,27 +379,37 @@ class CompanionLiteV2Plugin(Star):
         text = str(event.get_message_str() or "").strip()
         if self._is_system_command_text(text):
             return
-        user_id = self._user_identity(event)
+        umo = self._user_identity(event)
+        if not umo or not self.storage.is_user_enabled(umo):
+            return
+        capture = self._should_capture_text(text)
+        if not capture and not self.plugin_config.active:
+            return
+        if hasattr(event, "get_extra") and event.get_extra(INJECTED_EXTRA, False):
+            return
+        user_id, persona_resolution = await self.persona.for_event(event, umo, create=capture)
         if not user_id or not self.storage.is_user_enabled(user_id):
             return
-        processed = bool(event.get_extra(PROCESSED_EXTRA, False)) if hasattr(event, "get_extra") else False
-        if not processed:
-            captured = await self._capture_user_message(event, user_id, text)
-            if captured and hasattr(event, "set_extra"):
-                event.set_extra(PROCESSED_EXTRA, True)
-
-        if not self.storage.is_user_enabled(user_id):
+        if capture:
+            processed = hasattr(event, "get_extra") and event.get_extra(PROCESSED_EXTRA, False)
+            if processed and event.get_extra(PROFILE_EXTRA, user_id) != user_id:
+                return
+            if not processed:
+                if not await self._capture_user_message(event, user_id, text):
+                    return
+                if hasattr(event, "set_extra"):
+                    event.set_extra(PROCESSED_EXTRA, True)
+                    event.set_extra(PROFILE_EXTRA, user_id)
+                self.persona.remember(user_id, persona_resolution)
+                if self.plugin_config.active:
+                    await self.reflection_service.ensure_latest_before_context(user_id)
+                await self._run_severe_precheck(user_id, text)
+        elif not self.storage.has_state(user_id):
             return
-        persona_resolution = await self.persona.resolve_persona_id(user_id)
-
-        await self._run_severe_precheck(user_id, text)
-
-        await self.reflection_service.ensure_latest_before_context(user_id)
 
         async with self._response_lock(user_id):
             if not self.storage.is_user_enabled(user_id):
                 return
-            self.persona.remember(user_id, req)
             state = await self._load_state(user_id)
             relationship_role = self.persona.relationship_role(state, persona_resolution)
             compiled = self.context_builder.build(
@@ -384,12 +418,12 @@ class CompanionLiteV2Plugin(Star):
                 next_round=state.round_sequence + 1,
                 relationship_role=relationship_role,
             )
-            already_injected = bool(event.get_extra(INJECTED_EXTRA, False)) if hasattr(event, "get_extra") else False
-            should_inject = self.plugin_config.active and bool(compiled) and not already_injected
-            state.last_compiled_context = compiled
-            state.last_context_injected = bool(self.plugin_config.active and compiled and (should_inject or already_injected))
-            state.last_context_at = time.time()
-            self._save_state(state)
+            should_inject = self.plugin_config.active and bool(compiled)
+            if capture:
+                state.last_compiled_context = compiled
+                state.last_context_injected = should_inject
+                state.last_context_at = time.time()
+                self._save_state(state)
 
             if should_inject:
                 if hasattr(event, "set_extra"):
@@ -403,7 +437,7 @@ class CompanionLiteV2Plugin(Star):
                     )
                 if not self._append_extra_user_content(req, compiled):
                     req.prompt = (f"{getattr(req, 'prompt', '')}\n\n{compiled}").strip()
-            if self.plugin_config.active:
+            if capture and self.plugin_config.active:
                 if self.silence_bridge.managed and self.silence_bridge.should_inject_silence(state):
                     self.silence_bridge.append_prompt(event, req, state)
                 if self.silence_bridge.consume_recovery(state, event, req):
@@ -425,10 +459,16 @@ class CompanionLiteV2Plugin(Star):
             return
         clean_assistant_text = self.silence_bridge.IGNORE_TAG_RE.sub("", raw_assistant_text).strip()
         assistant_text = self._truncate_captured_text(clean_assistant_text)
-        user_id = self._user_identity(event)
-        if not user_id or not self.storage.is_user_enabled(user_id):
+        umo = self._user_identity(event)
+        if not umo or not self.storage.is_user_enabled(umo):
             return
-        key = self._interaction_key(event, user_id)
+        key = self._interaction_key(event, umo)
+        pending = self.storage.get_pending_interaction(key)
+        if not pending or pending["status"] != "pending":
+            return
+        user_id = pending["user_id"]
+        if self.storage.profile_owner(user_id)[0] != umo:
+            return
         async with self._response_lock(user_id):
             if not self.storage.is_user_enabled(user_id):
                 return
@@ -485,6 +525,14 @@ class CompanionLiteV2Plugin(Star):
     @filter.event_message_type(filter.EventMessageType.PRIVATE_MESSAGE)
     async def cmd_unbond(self, event: AstrMessageEvent):
         async for item in self.commands.unbond(event):
+            yield item
+
+    @filter.command("clv2_claim")
+    @filter.permission_type(PermissionType.ADMIN)
+    @filter.event_message_type(filter.EventMessageType.PRIVATE_MESSAGE)
+    async def cmd_claim(self, event: AstrMessageEvent, confirmation: str = ""):
+        """认领本窗口未标明人格的旧档案，须在普通对话前二次确认。"""
+        async for item in self.commands.claim(event, confirmation):
             yield item
 
     @filter.command("clv2_reset")

@@ -21,6 +21,7 @@ def test_storage_creates_isolated_domain_tables(tmp_path):
         "message_buffer",
         "pending_interaction",
         "companion_umo_settings",
+        "companion_profile",
     }
 
 

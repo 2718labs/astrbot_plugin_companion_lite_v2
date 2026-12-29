@@ -165,6 +165,7 @@ def test_bond_sets_small_preference_floor_without_clearing_issue(tmp_path, monke
         active_issue=ActiveIssue("one_sided", "noticed", "互动持续单向", 6),
     )
     plugin._save_state(state)
+    assert plugin.storage.claim_legacy(umo, "persona-name")
 
     async def run():
         await plugin.initialize()

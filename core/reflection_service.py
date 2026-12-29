@@ -25,7 +25,7 @@ class ReflectionService:
 
     def enqueue(self, user_id: str, target_round: int, kind: str) -> bool:
         """按轮次排序入队；无运行中任务时启动 worker。"""
-        if target_round <= 0 or kind not in {"light", "deep"} or not self.plugin.storage.is_user_enabled(user_id):
+        if target_round <= 0 or kind not in {"light", "deep"} or not self.plugin.can_analyze(user_id):
             return False
         queue = self.queues.setdefault(user_id, [])
         item = (target_round, kind)
@@ -64,7 +64,7 @@ class ReflectionService:
         """串行消费该用户的反思队列，直至队列清空或插件停止。"""
         queue = self.queues.setdefault(user_id, [])
         while queue and self.plugin._initialized:
-            if not self.plugin.storage.is_user_enabled(user_id):
+            if not self.plugin.can_analyze(user_id):
                 queue.clear()
                 break
             target_round, kind = queue.pop(0)
@@ -91,21 +91,15 @@ class ReflectionService:
         state: RelationshipState,
     ) -> list[dict]:
         """取当前六轮周期内截至目标轮的最多四个完整来回。"""
-        messages = self.plugin.storage.get_recent_messages(
-            user_id,
-            limit=8,
-            up_to_round=target_round,
-            completed_only=True,
-        )
+        first = max(state.last_deep_round, target_round - target_round % 6)
         return [
-            message
-            for message in messages
-            if state.last_deep_round < int(message.get("completed_round") or 0) <= target_round
+            message for message in self.plugin.storage.get_completed_rounds(user_id, 4, target_round)
+            if message["completed_round"] > first
         ]
 
     async def _prepare(self, user_id: str, target_round: int, kind: str):
         """取消息并做前置检查；返回 (messages, relationship_role, already_done)。"""
-        if not self.plugin.storage.is_user_enabled(user_id):
+        if not self.plugin.can_analyze(user_id):
             return [], "", False
         state = await self.plugin._load_state(user_id)
         if kind == "deep" and state.last_deep_round >= target_round:
@@ -125,17 +119,12 @@ class ReflectionService:
         ):
             return [], "", True
         if kind == "deep":
-            messages = self.plugin.storage.get_recent_messages(
-                user_id,
-                limit=20,
-                up_to_round=target_round,
-                completed_only=True,
-            )
+            messages = self.plugin.storage.get_completed_rounds(user_id, 10, target_round)
         else:
             messages = self.light_messages(user_id, target_round, state)
         if len(messages) < 2:
             return [], "", False
-        persona_resolution = await self.plugin.persona.resolve_persona_id(user_id)
+        persona_resolution = await self.plugin.persona.for_profile(user_id)
         relationship_role = self.plugin.persona.relationship_role(state, persona_resolution)
         return messages, relationship_role, False
 

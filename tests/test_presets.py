@@ -36,7 +36,7 @@ def test_presets_reach_real_injection_and_continue_evolving(plugin, preset, stag
         assert '伴侣称谓' not in state.last_compiled_context or '不使用伴侣称谓' in state.last_compiled_context
         assert '搪塞' not in state.last_compiled_context
         before = state.familiarity
-        apply_deep_evidence(state, DeepEvidence(familiarity_change='small'), 6)
+        apply_deep_evidence(state, DeepEvidence(familiarity_change='small', confidence='high'), 6)
         # The normal analysis path can still change a manually set starting point.
         assert state.familiarity > before
         await plugin.terminate()

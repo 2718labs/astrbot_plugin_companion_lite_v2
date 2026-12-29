@@ -444,6 +444,10 @@
     }
     .action-bar p { color: var(--muted); font-size: 12px; }
     .action-bar .actions { justify-content: flex-end; margin-top: 0; }
+    .approval { margin-top: 12px; padding: 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-solid); }
+    .approval strong { font-size: 14px; overflow-wrap: anywhere; }
+    .approval p { white-space: pre-line; font-size: 13px; margin-top: 6px; overflow-wrap: anywhere; }
+    .approval button.danger { border-color: var(--danger); background: var(--danger-soft); }
     .semantic-tabs {
       display: inline-flex; gap: 3px; padding: 3px;
       border: 1px solid var(--line); border-radius: 11px;
@@ -715,7 +719,7 @@
           <h2>已知用户</h2>
           <span id="profile-count" class="count">0</span>
         </div>
-        <input id="profile-search" type="search" placeholder="搜索用户、平台或会话">
+        <input id="profile-search" type="search" placeholder="搜索用户、平台或人格">
         <div id="profile-list" class="roster-list">
           <div class="empty">正在读取……</div>
         </div>
@@ -730,12 +734,12 @@
         <div class="management-stat">
           <span>全部会话</span>
           <strong id="management-total">0</strong>
-          <small>已建立关系档案的 UMO</small>
+          <small>按私聊窗口去重</small>
         </div>
         <div class="management-stat enabled">
-          <span>正在运行</span>
+          <span>已开启</span>
           <strong id="management-enabled">0</strong>
-          <small>注入、记录与分析均已开启</small>
+          <small>实际行为取决于模式与捕获开关</small>
         </div>
         <div class="management-stat disabled">
           <span>已经关闭</span>
@@ -776,7 +780,7 @@
           <div>
             <div class="section-kicker">Session controls</div>
             <h2>相处设置</h2>
-            <p class="muted">选一个相处起点，关系会继续随互动变化。选档立即保存，已有冲突与正式关系仍保留。</p>
+            <p class="muted">选择起点只调整本人格的三维，保留冲突与正式关系。开关对同一私聊窗口的所有人格生效。</p>
           </div>
           <span id="management-result" class="management-result">0 条</span>
         </div>
@@ -847,7 +851,7 @@
     function esc(value) {
       const node = document.createElement("div");
       node.textContent = value == null ? "" : String(value);
-      return node.innerHTML;
+      return node.innerHTML.replaceAll('"', "&quot;").replaceAll("'", "&#39;");
     }
     function num(value) {
       const number = Number(value);
@@ -889,7 +893,8 @@
     };
     const personaSourceNames = {
       session_override: "会话临时指定", conversation: "当前对话",
-      default: "默认人格", none: "未解析",
+      default: "默认人格", none: "未解析", profile: "独立档案", legacy: "待认领的旧档",
+      effective: "当前有效配置", webchat: "WebChat 默认", standalone: "独立窗口",
     };
     const bondStatusNames = {
       bound_current: "当前唯一正式关系", occupied_elsewhere: "席位由其他窗口占用",
@@ -903,6 +908,11 @@
       umo_disabled: "此 UMO 的陪伴功能已关闭，不会调用分析模型。",
       unknown_umo: "只能切换已经存在的 UMO。",
       invalid_preset: "关系预设无效，请刷新页面后重试。",
+      profile_changed: "确认后档案已变化，操作未生效。请刷新，再核对一次。",
+      preview_expired: "预览已失效，请重新预览。原档案未被替换。",
+      confirmation_required: "请刷新页面，并确认操作对象和影响。",
+      analysis_unavailable: "捕获已关闭或旧档案归属尚未确认，不运行分析。",
+      incomplete_cycle: "消息不完整，已停止重建。",
       invalid_enabled_value: "启用状态参数无效。",
     };
     function named(map, value) {
@@ -1159,7 +1169,7 @@
       const needle = query.trim().toLocaleLowerCase();
       const visible = knownSessions.filter(item => {
         const haystack = [
-          item.sender_id, item.platform, item.session_type,
+          item.sender_id, item.platform, item.session_type, item.persona_id,
           item.session_target, item.umo, item.user_id,
           named(stageNames, item.relationship_stage),
           named(postureNames, item.posture),
@@ -1178,7 +1188,7 @@
           <span class="avatar">${esc(initial(item.sender_id))}</span>
           <span>
             <strong>${esc(item.sender_id || item.user_id)}</strong>
-            <small>${esc(item.platform || "未知实例")} · ${esc(item.session_type || "私聊")}</small>
+            <small>${esc(item.platform || "未知实例")} · ${esc(item.persona_id || (item.legacy ? "旧档待认领" : item.session_type || "私聊"))}</small>
             <span class="profile-meta">
               <span class="pill">${esc(named(stageNames, item.relationship_stage))}</span>
               <small>${esc(item.round_sequence || 0)} 轮 · ${esc(named(postureNames, item.posture))}</small>
@@ -1189,13 +1199,14 @@
     }
     function sessionSearchText(item) {
       return [
-        item.sender_id, item.platform, item.session_type,
+        item.sender_id, item.platform, item.session_type, item.persona_id,
         item.session_target, item.umo, item.user_id,
         named(stageNames, item.relationship_stage),
         named(postureNames, item.posture),
       ].join(" ").toLocaleLowerCase();
     }
     function setActiveView(view, { focusTab = false } = {}) {
+      cancelAction();
       activeView = view === "management" ? "management" : "profile";
       document.querySelectorAll("[data-view]").forEach(tab => {
         const selected = tab.dataset.view === activeView;
@@ -1214,8 +1225,9 @@
       window.scrollTo(0, 0);
     }
     function renderManagement() {
-      const total = knownSessions.length;
-      const enabledCount = knownSessions.filter(item => item.enabled !== false).length;
+      const windows = [...new Map(knownSessions.map(s => [s.umo || s.user_id, s])).values()];
+      const total = windows.length;
+      const enabledCount = windows.filter(item => item.enabled !== false).length;
       const disabledCount = total - enabledCount;
       const ratio = total ? Math.round(enabledCount / total * 100) : 0;
       $("#management-total").textContent = String(total);
@@ -1265,10 +1277,10 @@
         const userId = String(item.user_id || "");
         const encodedId = encodeURIComponent(userId);
         const enabled = item.enabled !== false;
-        const pending = pendingManagementToggles.has(userId);
+        const pending = pendingManagementToggles.has(item.umo || userId);
         const sender = item.sender_id || userId;
         const platform = item.platform || "未知实例";
-        const sessionType = item.session_type || "私聊";
+        const sessionType = item.persona_id || (item.legacy ? "旧档待认领" : item.session_type || "私聊");
         const presetPending = pendingPresets.has(userId);
         return `<article class="session-card">
           <div class="session-card-head">
@@ -1290,7 +1302,7 @@
             </span>
           </div>
           <div class="session-identity">${esc(item.umo || userId)}</div>
-          <div class="preset-heading">
+          ${item.legacy ? '<p class="rhythm-note">旧档待认领。请先在原窗口使用 /clv2_claim 核对归属。</p>' : `<div class="preset-heading">
             <span>当前 <strong>${esc(named(stageNames, item.relationship_stage))}</strong> · ${esc(named(postureNames, item.posture))}</span>
             <span role="status">${presetPending ? "正在应用…" : esc(presetMessages.get(userId) || "设置关系起点 ↓")}</span>
           </div>
@@ -1302,6 +1314,7 @@
               <span>${label}</span><small>${hint}</small>
             </button>`).join("")}
           </div>
+          `}
           <div class="session-card-footer">
             <span class="state-badge ${enabled ? "enabled" : ""}">${pending ? "保存中…" : enabled ? "陪伴已开启" : "陪伴已关闭"}</span>
             <time>最后更新 ${esc(time(item.updated_at))}</time>
@@ -1340,9 +1353,10 @@
     async function toggleManagementSession(button) {
       const userId = decodeURIComponent(button.dataset.managementToggle || "");
       const session = knownSessions.find(item => item.user_id === userId);
-      if (!userId || !session || pendingManagementToggles.has(userId)) return;
+      const windowId = session?.umo || userId;
+      if (!userId || !session || pendingManagementToggles.has(windowId)) return;
       const enabled = button.dataset.enableNext === "true";
-      pendingManagementToggles.add(userId);
+      pendingManagementToggles.add(windowId);
       showError();
       renderManagement();
       try {
@@ -1353,14 +1367,16 @@
         if (result?.ok !== true || result?.enabled !== enabled) {
           throw new Error(result?.error || "启停状态没有生效");
         }
-        session.enabled = enabled;
+        for (const session of knownSessions) {
+          if ((session.umo || session.user_id) === windowId) session.enabled = enabled;
+        }
         lastDashboardFingerprint = "";
         lastSessionsFingerprint = "";
         await loadSessions();
       } catch (error) {
         showError(error.message || String(error));
       } finally {
-        pendingManagementToggles.delete(userId);
+        pendingManagementToggles.delete(windowId);
         renderManagement();
       }
     }
@@ -1459,6 +1475,8 @@
       if (renderedProfileUserId) captureProfileUiState(renderedProfileUserId);
       const scrollState = preserveScroll ? captureScrollState(dashboard) : null;
       const profileUserId = String(state.user_id || input.value || "");
+      cancelAction();
+      displayed = state;
       const uiState = profileUiState(profileUserId);
       const issue = state.active_issue;
       const light = state.light_guidance;
@@ -1495,39 +1513,39 @@
         : uiState.diagnosticsOpen;
       const portraitTone = relationshipTone(state);
       const rebuildBlocked = (
-        !state.enabled
+        !state.enabled || !state.analysis_enabled || !state.rebuild_plan?.calls
         || health.operation_mode !== "observe"
         || state.relationship_role === "bonded"
       );
       const latestDeepTarget = Math.floor(roundSequence / 6) * 6;
       const reflectBlocked = (
-        !state.enabled
+        !state.enabled || !state.analysis_enabled
         || latestDeepTarget <= 0
         || Number(state.last_deep_round || 0) >= latestDeepTarget
       );
       const currentFeeling = String(state.impression || "").trim();
       const previousFeeling = taggedValue(state.last_compiled_context, "感受");
       const analysisRunning = state.last_analysis_status === "running";
-      const feelingApplied = Boolean(
-        currentFeeling && previousFeeling === currentFeeling
-      );
-      const feelingStatus = !currentFeeling
-        ? "当前无明确感受"
-        : feelingApplied
-          ? "已用于上一轮"
-          : "等待编译确认";
+      const feelingApplied = Boolean(state.last_context_injected && currentFeeling && previousFeeling === currentFeeling);
+      const feelingStatus = !state.last_compiled_context ? "尚无编译记录"
+        : !state.last_context_injected ? "仅预览 · 未写入"
+        : !currentFeeling ? "尚无明确感受" : feelingApplied ? "已写入上次请求" : "与上次请求不同";
       const feelingTone = feelingApplied
         ? "tone-success"
         : analysisRunning
           ? "tone-warning"
           : "";
-      const rebuildTitle = !state.enabled
+      const rebuildTitle = state.legacy
+        ? "归属未确认的旧档案不可重建。"
+        : !state.analysis_enabled && state.enabled
+          ? "捕获关闭时不调用分析模型。"
+          : !state.enabled
         ? "此 UMO 的陪伴功能已关闭，不会调用分析模型。"
         : state.relationship_role === "bonded"
           ? "正式绑定期间不能重建档案；请先解除绑定。"
           : health.operation_mode !== "observe"
             ? "档案重建只在 observe 模式可用。"
-            : "保留消息并从零重建当前档案";
+            : !state.rebuild_plan?.calls ? "尚无可重放的完整周期记录。" : "先核对分析次数，再按保留消息预览。";
       dashboard.innerHTML = `<div class="grid">
         <section class="panel wide hero-panel">
           <div class="identity">
@@ -1535,7 +1553,7 @@
               <span class="avatar">${esc(initial(state.sender_id))}</span>
               <div class="identity-title">
                 <h2>${esc(state.sender_id || state.user_id)}</h2>
-                <p class="muted">${esc(state.platform || "未知实例")} · ${esc(state.session_type || "私聊")}</p>
+                <p class="muted">${esc(state.platform || "未知实例")} · ${esc(state.persona_id || (state.legacy ? "旧档待认领" : state.session_type || "私聊"))}</p>
               </div>
             </div>
             <span class="pill">${esc(named(stageNames, state.relationship_stage))}</span>
@@ -1546,14 +1564,14 @@
             ${metric("亲和度", state.affinity, semantics.affinity, -100, 100, "#c65d86")}
           </div>
           <div class="status-strip">
-            <div class="status-card ${state.active_injection ? "tone-success" : "tone-danger"}">
+            <div class="status-card ${state.active_injection ? "tone-success" : ""}">
               <span class="status-label">Injection</span>
-              <span class="status-value">${state.active_injection ? "提示词注入中" : "当前不注入"}</span>
+              <span class="status-value">${state.legacy ? "未认领 · 不注入" : !state.enabled ? "本窗口已关闭" : state.active_injection ? (health.capture_enabled === false ? "只读旧档" : "启用关系提示") : "仅观察 · 不注入"}</span>
               <span class="status-detail">${esc(health.operation_mode || "-")} mode · 第 ${esc(state.round_sequence ?? 0)} 轮</span>
             </div>
             <div class="status-card ${analysisRunning ? "tone-warning" : ""}">
               <span class="status-label">Analysis</span>
-              <span class="status-value">${esc(analysisRunning ? "大总结正在运行" : named(analysisStatusNames, state.last_analysis_status))}</span>
+              <span class="status-value">${esc(analysisRunning ? named(analysisKindNames, state.last_analysis_kind) + "运行中" : named(analysisStatusNames, state.last_analysis_status))}</span>
               <span class="status-detail">${state.last_analysis_round ? `最近覆盖第 ${esc(state.last_analysis_round)} 轮` : "尚无分析结果"}</span>
             </div>
             <div class="status-card ${feelingTone}">
@@ -1657,7 +1675,7 @@
                 <span>已推进<strong>${esc(cycleProgressRounds)} / 6</strong></span>
                 <span>周期消息<strong>${esc(cycleMessageCount)} 条</strong></span>
               </div>
-              <div class="rhythm-meta">${esc(health.operation_mode || "-")} mode · ${esc(health.background_tasks ?? 0)} 个后台任务 · ${esc(state.umo || state.user_id || "-")}</div>
+              <div class="rhythm-meta">${esc(health.operation_mode || "-")} mode · ${esc(health.background_tasks ?? 0)} 个后台任务 · ${esc(state.umo || state.user_id || "-")} · ${esc(state.persona_id || "—")}</div>
             </div>
             <div class="rhythm-card">
               <div class="rhythm-stats">
@@ -1688,11 +1706,20 @@
             </div>
           </div>
           <div class="action-bar">
-            <p>${state.enabled ? "分析操作只影响当前完整 UMO。" : "此会话已关闭；如需启用，请前往“相处设置”。"}</p>
+            <p>${state.legacy ? "未确认归属的旧档案：可在原私聊先用 /clv2_claim 认领。" :
+                !state.enabled ? "此会话已关闭；如需启用，请前往“相处设置”。" :
+                !state.analysis_enabled ? "私聊捕获已关闭，当前不运行分析。" : "操作仅影响当前人格的这份档案。"}</p>
             <div class="actions">
               <button data-action="reflect" type="button" ${reflectBlocked ? "disabled" : ""}>立即大总结</button>
-              <button data-action="rebuild" type="button" ${rebuildBlocked ? "disabled" : ""} title="${esc(rebuildTitle)}">保留消息并重建档案</button>
-              <button data-action="reset" class="danger" type="button">重置本会话</button>
+              <button data-action="rebuild" type="button" ${rebuildBlocked ? "disabled" : ""} title="${esc(rebuildTitle)}">预览重建</button>
+              <button data-action="reset" class="danger" type="button">重置此档案</button>
+            </div>
+          </div>
+          <div id="approval" class="approval" hidden aria-live="polite">
+            <strong></strong><p></p>
+            <div class="actions">
+              <button data-cancel type="button">取消</button>
+              <button data-approve type="button"></button>
             </div>
           </div>
         </section>
@@ -1712,12 +1739,12 @@
                 data-semantic-tab="previous" data-focus-key="semantic-previous"
                 aria-controls="semantic-panel-previous"
                 aria-selected="${semanticTab === "previous" ? "true" : "false"}"
-                tabindex="${semanticTab === "previous" ? "0" : "-1"}">上一轮实际</button>
+                tabindex="${semanticTab === "previous" ? "0" : "-1"}">上次编译</button>
             </div>
           </div>
           <div id="semantic-panel-next" class="semantic-panel" role="tabpanel"
             aria-labelledby="semantic-tab-next" ${semanticTab === "next" ? "" : "hidden"}>
-            <p class="semantic-note">${esc(!state.enabled
+            <p class="semantic-note">${esc(state.legacy ? "旧档案归属待确认，暂不生成关系提示。" : !state.enabled
               ? "此 UMO 已关闭；不会注入、记录或调用陪伴分析模型。"
               : health.operation_mode === "active"
                 ? "依据当前档案即时生成；下一轮会注入同类内容。"
@@ -1737,7 +1764,7 @@
           </div>
           <div id="semantic-panel-previous" class="semantic-panel" role="tabpanel"
             aria-labelledby="semantic-tab-previous" ${semanticTab === "previous" ? "" : "hidden"}>
-            <p class="semantic-note">关系分析发生在回复完成后，因此这里可能比当前档案落后一轮。</p>
+            <p class="semantic-note">${!state.last_compiled_context ? "尚无编译记录。" : state.last_context_injected ? "这份关系提示已写入当时的请求；不代表模型一定采用。" : "这是预览记录，没有写入主模型请求。"}</p>
             ${semanticProjection(previousPrompt)}
             <details class="raw-prompt" data-profile-disclosure="raw-prompt"
               data-raw-prompt="previous" ${uiState.rawPromptOpen.previous ? "open" : ""}>
@@ -1818,7 +1845,7 @@
                 <h3>感受时序</h3>
                 ${facts([
                   ["当前档案感受", currentFeeling || "尚未形成明确感受"],
-                  ["后台大总结", analysisRunning ? "运行中，新请求可能先使用旧感受" : "已落库"],
+                  ["最近分析", named(analysisStatusNames, state.last_analysis_status)],
                   ["注入状态", feelingStatus],
                 ])}
               </section>
@@ -1848,7 +1875,7 @@
       const fingerprint = JSON.stringify(sessions);
       knownSessions = sessions;
       if (!knownSessions.some(item => item.user_id === input.value)) {
-        input.value = knownSessions[0]?.user_id || "";
+        selectProfile(knownSessions[0]?.user_id || "");
       }
       if (fingerprint !== lastSessionsFingerprint) {
         lastSessionsFingerprint = fingerprint;
@@ -1873,7 +1900,7 @@
           apiGet(path("health")),
         ]);
         lastHealth = health;
-        if (generation !== refreshGeneration || input.value.trim() !== userId) return;
+        if (generation !== refreshGeneration || input.value.trim() !== userId || state.user_id !== userId) return;
         if (silent && (hasTextSelection() || isEditing())) {
           updateLiveStatus();
           return;
@@ -1894,7 +1921,7 @@
       }
     }
     async function syncLive(silent = true) {
-      if (document.hidden || loading || autoSyncing) return;
+      if (document.hidden || loading || autoSyncing || (silent && (pendingAction || busyAction))) return;
       if (silent && (hasTextSelection() || isEditing())) {
         updateLiveStatus();
         return;
@@ -1911,46 +1938,114 @@
         autoSyncing = false;
       }
     }
+    let displayed = null;
     let pendingAction = null;
-    let pendingTimer = null;
-    async function act(name) {
+    let busyAction = null;
+    let pendingTimer;
+    function cancelAction() {
+      clearTimeout(pendingTimer);
+      pendingAction = null;
+      const box = $("#approval");
+      if (box) box.hidden = true;
+    }
+    function selectProfile(userId) {
+      cancelAction();
+      if (input.value === userId && displayed) return;
+      input.value = userId;
+      ++refreshGeneration;
+      loading = false;
+      if (renderedProfileUserId) captureProfileUiState(renderedProfileUserId);
+      displayed = null;
+      renderedProfileUserId = "";
+      lastDashboardFingerprint = "";
+      dashboard.innerHTML = '<section class="panel"><div class="empty">正在读取档案…</div></section>';
+    }
+    function askAction(name, preview = null) {
+      cancelAction();
+      const state = displayed;
       const userId = input.value.trim();
-      if (!userId) return;
-      if (name !== "rebuild" && name === pendingAction) {
-        clearTimeout(pendingTimer);
-        pendingAction = null;
-      } else if (name !== "rebuild") {
-        pendingAction = name;
-        const btn = document.querySelector(`[data-action="${name}"]`);
-        if (btn) {
-          const original = btn.textContent;
-          btn.textContent = name === "reset" ? "再点一次确认重置" : "再点一次确认";
-          pendingTimer = setTimeout(() => {
-            pendingAction = null;
-            if (btn) btn.textContent = original;
-          }, 3000);
-        }
-        return;
-      }
+      if (busyAction || activeView !== "profile" || !state?.profile_revision || state.user_id !== userId) return;
+      const box = $("#approval");
+      const scope = state.persona_id || (state.legacy ? "未认领的旧档案" : "独立档案");
+      box.querySelector("strong").textContent = `${state.umo || userId} · ${scope}`;
+      let note, label;
+      if (name === "reset") {
+        note = "将永久清除本档案的全部消息、关系状态和待处理记录。"
+          + (state.relationship_role === "bonded" ? "同时解除这份正式绑定。" : "")
+          + "其他人格的档案和窗口开关不变。";
+        label = "确认重置此档案";
+      } else if (name === "rebuild" && preview) {
+        const next = preview.state;
+        const line = (key, title) => `${title} ${state[key]} → ${next[key]}`;
+        note = [
+          [line("familiarity", "熟悉"), line("trust", "信任"), line("affinity", "亲和")].join("　"),
+          `姿态：${named(postureNames, state.posture)} → ${named(postureNames, next.posture)}`,
+          `当前问题：${named(issueNames, state.active_issue?.kind) || "-"} → ${named(issueNames, next.active_issue?.kind) || "-"}`,
+          `新感受：${next.impression || "尚未形成"}`,
+          "新结果将替换当前关系档案，保留消息。取消则保持原样。5 分钟内应用不再调用模型。",
+        ].join("\\n");
+        label = "用预览替换原档案";
+      } else if (name === "rebuild") {
+        const plan = state.rebuild_plan;
+        if (!plan?.calls) return;
+        note = `按第 ${plan.first}–${plan.last} 轮预览，最多调用分析模型 ${plan.calls} 次。`
+          + (plan.partial ? "更早的完整记录已不可用，不能还原全部历史。" : "")
+          + "将从默认起点重算，不恢复手动预设或逐条预检。预览后再决定是否替换。";
+        label = "开始计算预览";
+      } else if (name === "reflect") {
+        note = "立即分析最近已完成的六轮周期，最多调用分析模型 1 次。";
+        label = "确认大总结";
+      } else return;
+      pendingAction = { name, userId, revision: state.profile_revision, ticket: preview?.ticket };
+      box.querySelector("p").textContent = note;
+      const approve = box.querySelector("[data-approve]");
+      approve.textContent = label;
+      approve.classList.toggle("danger", name === "reset" || Boolean(preview));
+      box.hidden = false;
+      box.querySelector("[data-cancel]").focus({preventScroll: true});
+      box.scrollIntoView({block: "nearest"});
+      pendingTimer = setTimeout(cancelAction, preview ? 300000 : 60000);
+    }
+    async function commitAction() {
+      const action = pendingAction;
+      if (!action || busyAction || activeView !== "profile" || action.userId !== input.value ||
+          action.userId !== displayed?.user_id || action.revision !== displayed.profile_revision) return cancelAction();
+      const {name, userId, ticket} = action;
+      cancelAction();
+      busyAction = action;
+      const btn = dashboard.querySelector(`[data-action="${name}"]`);
+      const original = btn.textContent;
+      btn.textContent = name === "rebuild" && !ticket ? "正在计算预览…" : "正在处理…";
+      btn.disabled = true;
+      showError();
       try {
-        refreshGeneration += 1;
-        const result = await apiPost(actionPath(name, userId), { user_id: userId });
-        if (name === "reset" && result?.ok !== true) {
-          throw new Error(result?.error || "重置请求未执行");
+        const body = {user_id: userId, profile_revision: action.revision};
+        if (name === "rebuild") Object.assign(body, {stage: ticket ? "apply" : "preview", ticket});
+        const result = await apiPost(actionPath(name, userId), body);
+        if (result?.ok !== true || result.user_id !== userId) throw new Error(errorText(result?.error));
+        if (input.value !== userId || !btn.isConnected) return;
+        if (name === "rebuild" && !ticket) {
+          if (!result.ticket || !result.state) throw new Error("预览未完成，未覆盖原档案。");
+          busyAction = null;
+          askAction("rebuild", result);
+          return;
         }
         lastDashboardFingerprint = "";
         await loadSessions();
-        if (input.value.trim() === userId) {
-          await refresh({ preserveScroll: false, force: true });
-        }
+        if (input.value === userId) await refresh({ preserveScroll: false, force: true });
       } catch (error) {
-        showError(error.message || String(error));
+        if (userId === input.value) showError(error.message || String(error));
       } finally {
-        const btn = document.querySelector(`[data-action="${name}"]`);
-        if (btn && name === "reset") btn.textContent = "重置本会话";
-        if (btn && name === "reflect") btn.textContent = "立即大总结";
+        busyAction = null;
+        if (btn.isConnected) {
+          btn.textContent = original;
+          btn.disabled = false;
+        }
       }
     }
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape") cancelAction();
+    });
 
     $("#refresh").addEventListener("click", () => syncLive(false));
     profileSearch.addEventListener("input", () => renderProfiles(profileSearch.value));
@@ -2018,19 +2113,21 @@
       }
       const openProfile = event.target.closest("[data-open-profile]");
       if (openProfile) {
-        input.value = decodeURIComponent(openProfile.dataset.openProfile || "");
+        selectProfile(decodeURIComponent(openProfile.dataset.openProfile || ""));
         setActiveView("profile");
         refresh({ preserveScroll: false, force: true });
         return;
       }
       const profile = event.target.closest("[data-user-id]");
       if (profile) {
-        input.value = decodeURIComponent(profile.dataset.userId);
-        refresh({ preserveScroll: false });
+        selectProfile(decodeURIComponent(profile.dataset.userId));
+        refresh({ preserveScroll: false, force: true });
         return;
       }
+      if (event.target.closest("[data-cancel]")) return cancelAction();
+      if (event.target.closest("[data-approve]")) return commitAction();
       const button = event.target.closest("[data-action]");
-      if (button) act(button.dataset.action);
+      if (button && !button.disabled) askAction(button.dataset.action);
     });
 
     (async () => {

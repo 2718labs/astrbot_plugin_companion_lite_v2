@@ -50,9 +50,11 @@ def test_debug_page_is_self_contained_and_uses_plugin_bridge():
     assert 'data-preserve-scroll="analysis-chain"' in text
     assert "captureScrollState" in text
     assert "restoreScrollState" in text
-    assert "refresh({ preserveScroll: false })" in text
+    assert "refresh({ preserveScroll: false, force: true })" in text
     assert 'apiGet(path("state"), { user_id: userId })' in text
-    assert "apiPost(actionPath(name, userId), { user_id: userId })" in text
+    assert "apiPost(actionPath(name, userId), body)" in text
+    assert "action.userId !== input.value" in text
+    assert "action.revision !== displayed.profile_revision" in text
     assert "function actionPath(name, userId)" in text
     assert "return path(name);" in text
     assert "`${path(name)}/${encodeURIComponent(userId)}`" not in text
@@ -70,7 +72,9 @@ def test_debug_page_is_self_contained_and_uses_plugin_bridge():
     assert "result?.enabled !== enabled" in text
     assert "result?.ok !== true" in text
     assert "pendingAction" in text
-    assert "再点一次确认重置" in text
+    assert "确认重置此档案" in text
+    assert "开始计算预览" in text
+    assert "用预览替换原档案" in text
     assert "!confirm(" not in text
     assert "<script src=" not in text
     assert "<link rel=" not in text

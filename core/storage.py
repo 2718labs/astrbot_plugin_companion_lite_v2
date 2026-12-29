@@ -4,6 +4,7 @@ import json
 import sqlite3
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +62,14 @@ class Storage:
                 bound_at REAL NOT NULL
             );
 
+            -- 保留旧版各表的 user_id 作为档案键，不改写历史消息或旧状态。
+            CREATE TABLE IF NOT EXISTS companion_profile (
+                profile_id TEXT PRIMARY KEY,
+                umo TEXT NOT NULL,
+                persona_id TEXT NOT NULL,
+                UNIQUE(umo, persona_id)
+            );
+
             CREATE TABLE IF NOT EXISTS companion_umo_settings (
                 user_id TEXT PRIMARY KEY,
                 enabled INTEGER NOT NULL CHECK(enabled IN (0, 1)),
@@ -73,6 +82,68 @@ class Storage:
                 ON pending_interaction(user_id, completed_round, status);
             """
         )
+
+    def attach_bound_profiles(self) -> None:
+        """仅接续有唯一正式绑定、尚无人格档案的旧窗口；不猜其他旧数据的归属。"""
+        with self._lock:
+            self._connection.execute(
+                """
+                INSERT OR IGNORE INTO companion_profile(profile_id, umo, persona_id)
+                SELECT b.user_id, b.user_id, MIN(b.persona_id)
+                FROM companion_bond b JOIN companion_state s ON s.user_id=b.user_id
+                WHERE NOT EXISTS (SELECT 1 FROM companion_profile p WHERE p.umo=b.user_id)
+                GROUP BY b.user_id HAVING COUNT(*)=1
+                """
+            )
+
+    def profile_owner(self, profile_id: str) -> tuple[str, str]:
+        """返回 (UMO, 人格)；旧档案尚未核实时人格为空。"""
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT umo, persona_id FROM companion_profile WHERE profile_id=?", (profile_id,)
+            ).fetchone()
+            return (row["umo"], row["persona_id"]) if row else (profile_id, "")
+
+    def window_profiles(self, user_id: str) -> list[str]:
+        with self._lock:
+            umo, _ = self.profile_owner(user_id)
+            rows = self._connection.execute("SELECT profile_id FROM companion_profile WHERE umo=?", (umo,))
+            return list(dict.fromkeys([umo, *(row[0] for row in rows)]))
+
+    def profile_for(self, umo: str, persona_id: str, *, create: bool = False) -> str:
+        """首个新档沿用 UMO；切换人格及历史归属不明时分配独立键。"""
+        if not umo or not persona_id:
+            return ""
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT profile_id FROM companion_profile WHERE umo=? AND persona_id=?", (umo, persona_id)
+            ).fetchone()
+            if row or not create:
+                return row[0] if row else ""
+            occupied = self.has_state(umo) or self.profile_owner(umo)[1]
+            profile_id = f"profile-{uuid.uuid4().hex}" if occupied else umo
+            self._connection.execute(
+                "INSERT INTO companion_profile(profile_id,umo,persona_id) VALUES(?,?,?)",
+                (profile_id, umo, persona_id),
+            )
+            return profile_id
+
+    def claim_legacy(self, umo: str, persona_id: str) -> bool:
+        """管理员明确认领旧档；已有档案或其他归属时不合并、不覆盖。"""
+        if not umo or not persona_id:
+            return False
+        with self._lock:
+            inserted = self._connection.execute(
+                """
+                INSERT OR IGNORE INTO companion_profile(profile_id, umo, persona_id)
+                SELECT user_id, user_id, ? FROM companion_state
+                WHERE user_id=? AND NOT EXISTS (SELECT 1 FROM companion_profile WHERE profile_id=?)
+                AND (NOT EXISTS (SELECT 1 FROM companion_bond WHERE user_id=?)
+                     OR EXISTS (SELECT 1 FROM companion_bond WHERE user_id=? AND persona_id=?))
+                """,
+                (persona_id, umo, umo, umo, umo, persona_id),
+            )
+            return inserted.rowcount == 1
 
     def get_state(self, user_id: str) -> dict[str, Any] | None:
         """读取用户状态字典；无记录或 JSON 损坏时返回 None（不抛错）。"""
@@ -135,8 +206,9 @@ class Storage:
         """查询 UMO 开关；无设置记录时视为启用（默认开启）。"""
         with self._lock:
             row = self._connection.execute(
-                "SELECT enabled FROM companion_umo_settings WHERE user_id=?",
-                (user_id,),
+                """SELECT enabled FROM companion_umo_settings
+                WHERE user_id=COALESCE((SELECT umo FROM companion_profile WHERE profile_id=?), ?)""",
+                (user_id, user_id),
             ).fetchone()
         return row is None or bool(row["enabled"])
 
@@ -144,6 +216,7 @@ class Storage:
         """在单个事务中更新 UMO 开关；关闭时同步清除该用户全部 pending 交互，失败回滚并 re-raise。"""
         now = time.time()
         with self._lock:
+            user_id, _ = self.profile_owner(user_id)
             cursor = self._connection.cursor()
             try:
                 cursor.execute("BEGIN IMMEDIATE")
@@ -159,23 +232,19 @@ class Storage:
                 )
                 # 关闭 UMO 时把未完成的交互一并清掉，避免残留消息在恢复后继续消费
                 if not enabled:
-                    cursor.execute(
-                        """
-                        DELETE FROM message_buffer
-                        WHERE interaction_key IN (
-                            SELECT interaction_key FROM pending_interaction
-                            WHERE user_id=? AND status='pending'
+                    for profile_id in self.window_profiles(user_id):
+                        cursor.execute(
+                            """
+                            DELETE FROM message_buffer WHERE interaction_key IN (
+                                SELECT interaction_key FROM pending_interaction
+                                WHERE user_id=? AND status='pending'
+                            )
+                            """,
+                            (profile_id,),
                         )
-                        """,
-                        (user_id,),
-                    )
-                    cursor.execute(
-                        """
-                        DELETE FROM pending_interaction
-                        WHERE user_id=? AND status='pending'
-                        """,
-                        (user_id,),
-                    )
+                        cursor.execute(
+                            "DELETE FROM pending_interaction WHERE user_id=? AND status='pending'", (profile_id,)
+                        )
                 cursor.execute("COMMIT")
             except Exception:
                 # 先回滚再 re-raise，保证事务一致性
@@ -422,6 +491,31 @@ class Storage:
             ).fetchone()
         return dict(row) if row else None
 
+    def replay_rounds(self, user_id: str, limit: int) -> list[int]:
+        """只取末尾连续、每轮问答恰好配对的完整周期前缀，跳过被裁掉开头的周期。"""
+        with self._lock:
+            rows = self._connection.execute(
+                """
+                SELECT p.completed_round, COUNT(m.id) AS size, COUNT(DISTINCT m.role) AS roles
+                FROM pending_interaction p LEFT JOIN message_buffer m
+                    ON p.interaction_key=m.interaction_key AND p.user_id=m.user_id
+                    AND p.completed_round=m.completed_round
+                WHERE p.user_id=? AND p.status='completed'
+                GROUP BY p.completed_round ORDER BY p.completed_round DESC LIMIT ?
+                """,
+                (user_id, limit),
+            ).fetchall()
+        if not rows:
+            return []
+        last = rows[0]["completed_round"]
+        first = last + 1
+        for row in rows:
+            if row["completed_round"] != first - 1 or row["size"] != 2 or row["roles"] != 2:
+                break
+            first -= 1
+        start = first + (1 - first) % 6
+        return list(range(start + 1, last + 1, 2))
+
     def get_completed_rounds(
         self,
         user_id: str,
@@ -430,38 +524,27 @@ class Storage:
     ) -> list[dict[str, Any]]:
         """取该用户最近 N 个已完成轮次的消息（每轮必须恰好 user+assistant 两条才返回），按轮次升序。"""
         limit = max(1, int(rounds))
-        params: list[Any] = [user_id]
-        bound = ""
-        if up_to_round is not None:
-            bound = " AND completed_round<=?"
-            params.append(max(0, int(up_to_round)))
-        params.append(limit)
         with self._lock:
             rows = self._connection.execute(
-                f"""
-                SELECT interaction_key, completed_round
-                FROM pending_interaction
-                WHERE user_id=? AND status='completed'{bound}
-                ORDER BY completed_round DESC, completed_at DESC
-                LIMIT ?
+                """
+                WITH recent AS (
+                    SELECT interaction_key, completed_round, user_id
+                    FROM pending_interaction
+                    WHERE user_id=? AND status='completed' AND completed_round<=?
+                    ORDER BY completed_round DESC, completed_at DESC LIMIT ?
+                )
+                SELECT m.id, m.user_id, m.interaction_key, m.role, m.content, m.completed_round, m.created_at
+                FROM recent r JOIN message_buffer m
+                    ON r.user_id=m.user_id AND r.interaction_key=m.interaction_key AND r.completed_round=m.completed_round
+                ORDER BY r.completed_round, r.interaction_key, CASE m.role WHEN 'user' THEN 0 ELSE 1 END
                 """,
-                tuple(params),
+                (user_id, max(0, int(up_to_round)) if up_to_round is not None else 2**63 - 1, limit),
             ).fetchall()
-            selected = [(str(row["interaction_key"]), int(row["completed_round"])) for row in reversed(rows)]
-            result: list[dict[str, Any]] = []
-            for interaction_key, _ in selected:
-                messages = self._connection.execute(
-                    """
-                    SELECT id, user_id, interaction_key, role, content,
-                           completed_round, created_at
-                    FROM message_buffer
-                    WHERE user_id=? AND interaction_key=?
-                    ORDER BY CASE role WHEN 'user' THEN 0 ELSE 1 END, id
-                    """,
-                    (user_id, interaction_key),
-                ).fetchall()
-                if len(messages) == 2:
-                    result.extend(dict(message) for message in messages)
+        result: list[dict[str, Any]] = []
+        for i in range(1, len(rows)):
+            first, last = rows[i - 1], rows[i]
+            if first["interaction_key"] == last["interaction_key"] and first["role"] == "user" and last["role"] == "assistant":
+                result.extend((dict(first), dict(last)))
         return result
 
     def get_recent_messages(
@@ -525,9 +608,12 @@ class Storage:
         with self._lock:
             rows = self._connection.execute(
                 """
-                SELECT user_id, state_json, updated_at
-                FROM companion_state
-                ORDER BY updated_at DESC
+                SELECT s.user_id, s.state_json, s.updated_at, COALESCE(p.umo, s.user_id) AS umo,
+                       COALESCE(p.persona_id, '') AS persona_id, COALESCE(u.enabled, 1) AS enabled
+                FROM companion_state s
+                LEFT JOIN companion_profile p ON p.profile_id=s.user_id
+                LEFT JOIN companion_umo_settings u ON u.user_id=COALESCE(p.umo, s.user_id)
+                ORDER BY s.updated_at DESC, s.user_id
                 LIMIT ?
                 """,
                 (max(1, min(1000, int(limit))),),
@@ -544,7 +630,9 @@ class Storage:
                 {
                     "user_id": str(row["user_id"]),
                     "updated_at": float(row["updated_at"]),
-                    "enabled": self.is_user_enabled(str(row["user_id"])),
+                    "enabled": bool(row["enabled"]),
+                    "umo": row["umo"],
+                    "persona_id": row["persona_id"],
                     "state": state,
                 }
             )
@@ -585,7 +673,7 @@ class Storage:
                 raise
         return len(keys)
 
-    def reset_user(self, user_id: str) -> None:
+    def reset_user(self, user_id: str, *, keep_unassigned_bonds: bool = False) -> None:
         """在单个事务中清除该用户的全部数据（消息、pending、状态、绑定），失败回滚并 re-raise。"""
         with self._lock:
             cursor = self._connection.cursor()
@@ -594,7 +682,11 @@ class Storage:
                 cursor.execute("DELETE FROM message_buffer WHERE user_id=?", (user_id,))
                 cursor.execute("DELETE FROM pending_interaction WHERE user_id=?", (user_id,))
                 cursor.execute("DELETE FROM companion_state WHERE user_id=?", (user_id,))
-                cursor.execute("DELETE FROM companion_bond WHERE user_id=?", (user_id,))
+                umo, persona = self.profile_owner(user_id)
+                if persona:
+                    cursor.execute("DELETE FROM companion_bond WHERE user_id=? AND persona_id=?", (umo, persona))
+                elif not keep_unassigned_bonds:
+                    cursor.execute("DELETE FROM companion_bond WHERE user_id=?", (user_id,))
                 cursor.execute("COMMIT")
             except Exception:
                 if self._connection.in_transaction:

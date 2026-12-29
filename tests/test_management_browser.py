@@ -1,0 +1,74 @@
+"""Optional offline UI test. Set CLV2_TEST_CHROMIUM to an installed Chromium executable."""
+import os
+from pathlib import Path
+
+import pytest
+
+BROWSER = os.getenv("CLV2_TEST_CHROMIUM")
+pytestmark = pytest.mark.skipif(not BROWSER, reason="needs local Chromium and playwright; no auto-install")
+
+BRIDGE = """<script>
+const samples = ["A", "B"].map(id => ({
+    user_id: id, umo: "test:FriendMessage:sample", sender_id: "用户", persona_id: "人格" + id,
+    platform: "test", familiarity: 10, trust: 50, affinity: 0, round_sequence: 60, enabled: true,
+    posture: "normal", relationship_stage: "acquaintance", effective_relationship_stage: "acquaintance",
+    last_analysis_status: "applied", last_analysis_kind: "deep", last_analysis_round: 60, last_deep_round: 60,
+    relationship_summary: "最近常来讨论同一个问题。", impression: "我愿意陪他多试几次",
+    last_compiled_context: "<感受>我愿意陪他多试几次</感受>", last_context_injected: false, active_injection: false,
+    profile_revision: id + ".1", analysis_enabled: true, rebuild_plan: {first: 37, last: 60, calls: 12, partial: true},
+}));
+window.sent = [];
+window.AstrBotPluginPage = {
+    apiGet: async (route, data) => {
+        if (route.endsWith("sessions")) return {sessions: samples};
+        if (route.endsWith("state")) return samples.find(s => s.user_id === data.user_id);
+        if (route.endsWith("health")) return {operation_mode: "observe", capture_enabled: true};
+        return {messages: []};
+    },
+    apiPost: async (route, data) => {
+        window.sent.push([route, data]);
+        if (data.stage === "preview") return {ok: true, ...data, ticket: "proposal", state: {...samples[1], trust: 60}};
+        return {ok: true, ...data};
+    },
+};
+</script>"""
+
+
+def test_confirmations_cannot_move_between_profiles():
+    sync = pytest.importorskip("playwright.sync_api")
+    markup = (Path(__file__).parents[1] / "pages/debug/index.html").read_text(encoding="utf-8")
+    with sync.sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=BROWSER, headless=True)
+        page = browser.new_page(offline=True)
+        page.set_default_timeout(4000)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.set_content(markup.replace("</head>", BRIDGE + "</head>"))
+        reset = page.locator("[data-action=reset]")
+        reset.wait_for()
+        assert "仅预览" in page.locator(".status-strip").inner_text()
+        reset.click()
+        assert "人格A" in page.locator("#approval").inner_text()
+        page.locator("[data-user-id=B]").click()
+        reset.click()
+        assert page.evaluate("sent") == []
+        assert "人格B" in page.locator("#approval").inner_text()
+        page.locator("[data-view=management]").click()
+        assert page.locator("#management-total").inner_text() == "1"
+        page.locator("[data-view=profile]").click()
+        assert not page.locator("#approval").is_visible()
+        reset.click()
+        page.locator("[data-approve]").click()
+        page.wait_for_function("sent.length === 1")
+        assert page.evaluate("sent[0]") == ["page/reset", {"user_id": "B", "profile_revision": "B.1"}]
+        page.locator("[data-action=rebuild]").click()
+        assert "12 次" in page.locator("#approval").inner_text()
+        assert page.evaluate("sent.length") == 1
+        page.locator("[data-approve]").click()
+        page.get_by_text("用预览替换原档案").wait_for()
+        assert "50 → 60" in page.locator("#approval").inner_text()
+        assert page.evaluate("sent[1][1].stage") == "preview"
+        page.locator("[data-approve]").click()
+        assert page.evaluate("sent[2][1].ticket") == "proposal"
+        assert not errors
+        browser.close()
