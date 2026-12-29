@@ -521,7 +521,8 @@ class CompanionLiteV2Plugin(Star):
                 if state.active_issue:
                     state.active_issue.evidence_round = next_round
                     state.active_issue.phase_started_round = next_round
-                state.last_change.update({"round": next_round, "evidence_round": next_round})
+                    if state.last_change.get("action") == state.active_issue.kind:
+                        state.last_change.update({"round": next_round, "evidence_round": next_round})
             if self.silence_bridge.managed:
                 event_info = self.silence_bridge.extract_ignore_event(raw_assistant_text)
                 if (

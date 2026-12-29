@@ -7,39 +7,43 @@
   <style>
     :root {
       color-scheme: light dark;
-      --bg: #f3f2ed;
-      --panel: #faf9f5;
-      --panel-solid: #fffefa;
-      --text: #293832;
-      --muted: #737c74;
-      --line: #dedfd6;
-      --line-strong: #bec8bb;
-      --accent: #37664e;
-      --accent-2: #78927a;
-      --accent-soft: #e8eee4;
-      --success: #168666;
-      --success-soft: rgba(22, 134, 102, .1);
-      --warning: #b26a13;
+      --bg: #f3f0ea;
+      --panel: #fdfbf7;
+      --panel-solid: #fffefb;
+      --text: #302d2a;
+      --muted: #736b60;
+      --line: #e4ded3;
+      --line-strong: #cfc4b5;
+      --accent: #79502f;
+      --bookmark: #3e594a;
+      --marked: #edf0e9;
+      --accent-2: #b08258;
+      --accent-soft: #f2eadf;
+      --success: #406453;
+      --success-soft: rgba(77, 104, 93, .075);
+      --warning: #955318;
       --warning-soft: rgba(178, 106, 19, .11);
-      --danger: #bc4858;
+      --danger: #a23949;
       --danger-soft: rgba(188, 72, 88, .1);
       --shadow: 0 4px 18px rgba(28, 47, 35, .035);
       --shadow-soft: 0 2px 8px rgba(28, 47, 35, .025);
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #171e1b;
-        --panel: #202924;
-        --panel-solid: #26312b;
-        --text: #e7e9de;
-        --muted: #a1ad9f;
-        --line: #364239;
-        --line-strong: #566759;
-        --accent: #b6cba4;
-        --accent-2: #90af93;
-        --accent-soft: #303e31;
-        --success: #59c7a3;
-        --success-soft: rgba(89, 199, 163, .12);
+        --bg: #1c1c20;
+        --panel: #252529;
+        --panel-solid: #2d2d32;
+        --text: #f0eae2;
+        --muted: #b8b1a7;
+        --line: #403e42;
+        --line-strong: #625b53;
+        --accent: #e3ba8b;
+        --bookmark: #b5cbb5;
+        --marked: #303a34;
+        --accent-2: #ae8a63;
+        --accent-soft: #3a322e;
+        --success: #acc3b3;
+        --success-soft: rgba(167, 199, 179, .075);
         --warning: #efb263;
         --warning-soft: rgba(239, 178, 99, .12);
         --danger: #f08a98;
@@ -99,7 +103,7 @@
     }
     .live::before {
       content: ""; width: 7px; height: 7px; border-radius: 50%;
-      background: #2d9b75; box-shadow: 0 0 0 4px rgba(45, 155, 117, .12);
+      background: var(--bookmark); box-shadow: 0 0 0 4px var(--marked);
     }
     .live.paused::before {
       background: #8993a1; box-shadow: 0 0 0 4px rgba(137, 147, 161, .14);
@@ -110,10 +114,10 @@
       color: var(--muted); background: var(--panel); font-size: 12px; white-space: nowrap;
     }
     .bridge-badge.tone-ok {
-      color: #2d9b75; border-color: rgba(45, 155, 117, .35); background: rgba(45, 155, 117, .08);
+      color: var(--success); border-color: var(--line-strong); background: var(--success-soft);
     }
     .bridge-badge.tone-warn {
-      color: #b26a13; border-color: rgba(178, 106, 19, .35); background: rgba(178, 106, 19, .08);
+      color: var(--warning); border-color: rgba(178, 106, 19, .35); background: rgba(178, 106, 19, .08);
     }
     .bridge-badge[hidden] { display: none; }
     input, button {
@@ -141,7 +145,7 @@
       transition: transform .2s cubic-bezier(.2, .8, .2, 1);
     }
     .switch[aria-checked="true"] {
-      background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft);
+      background: var(--bookmark); box-shadow: 0 0 0 4px var(--marked);
     }
     .switch[aria-checked="true"]::after { transform: translateX(22px); }
     .switch.compact {
@@ -176,6 +180,7 @@
       backdrop-filter: blur(18px);
     }
     .roster-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .roster-head h2 { margin: 0; }
     .count {
       min-width: 24px; padding: 1px 7px; border-radius: 99px;
       color: var(--accent); background: var(--accent-soft); text-align: center; font-weight: 750;
@@ -192,12 +197,15 @@
     }
     .profile-card:hover { background: var(--accent-soft); }
     .profile-card.active {
-      border-color: var(--line-strong); background: var(--accent-soft);
+      border-color: transparent; background: var(--marked);
+      box-shadow: inset 3px 0 var(--bookmark);
+    }
+    .profile-card.active .avatar { background: var(--bookmark); color: var(--panel-solid); border-color: transparent; }
+    .profile-card.active .pill { color: var(--bookmark); background: var(--panel-solid);
     }
     .avatar {
       display: grid; place-items: center; width: 38px; height: 38px;
-      border-radius: 12px; color: #fff;
-      background: var(--accent-soft); color: var(--accent);
+      border-radius: 12px; background: var(--panel-solid); color: var(--text);
       border: 1px solid var(--line); box-shadow: none;
       font-size: 15px; font-weight: 800;
     }
@@ -211,9 +219,9 @@
       background: var(--accent-soft); font-size: 11px; font-weight: 700;
     }
     #dashboard { min-width: 0; }
-    .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
+    .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
     .panel {
-      grid-column: span 6; min-width: 0; padding: 19px;
+      grid-column: 1 / -1; min-width: 0; padding: 19px;
       border: 1px solid var(--line); border-radius: 18px;
       background: var(--panel); box-shadow: var(--shadow-soft);
       backdrop-filter: blur(18px);
@@ -230,16 +238,42 @@
     .identity-main { display: flex; min-width: 0; align-items: center; gap: 12px; }
     .identity .avatar { width: 46px; height: 46px; border-radius: 15px; font-size: 18px; }
     .identity-title { min-width: 0; }
-    .identity-title h2 { margin: 0; font-size: 18px; }
+    .identity-title h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+    .identity .pill, .identity .avatar { flex: none; }
     .identity-title p { overflow-wrap: anywhere; }
-    .metrics { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; }
-    .metric {
-      padding: 13px; border: 1px solid var(--line); border-radius: 13px;
-      background: rgba(255, 255, 255, .24);
+    .change-summary {
+      padding: 16px 1px; margin-bottom: 14px;
+      border-block: 1px solid var(--line);
+      overflow-wrap: anywhere;
     }
-    .metric-head { display: flex; justify-content: space-between; gap: 8px; }
-    .metric-head strong { font-size: 19px; }
-    .track { height: 6px; margin: 10px 0 4px; overflow: hidden; border-radius: 99px; background: var(--line); }
+    .change-meta {
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px;
+      color: var(--accent); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+    }
+    .change-meta span:first-child { display: inline-flex; align-items: center; gap: 8px; }
+    .change-meta span:first-child::before {
+      content: ""; width: 16px; height: 2px; background: var(--accent-2);
+    }
+    .change-summary h3 { margin: 8px 0 0; font-size: clamp(17px, 1.75vw, 21px); line-height: 1.4; }
+    .change-summary p { margin-top: 6px; }
+    .next-hint { font-size: 13px; color: var(--muted); line-height: 1.7; }
+    .next-hint b { font-size: 12px; color: var(--accent); margin-right: 8px; }
+    .change-summary details { margin-top: 9px; }
+    .change-summary summary { color: var(--accent); width: fit-content; cursor: pointer; font-size: 12px; }
+    .change-summary blockquote {
+      white-space: pre-wrap; margin: 7px 0 0; padding: 9px 12px; background: var(--panel-solid);
+      border-radius: 8px; max-height: 240px; overflow: auto;
+    }
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+    .metric {
+      min-width: 0; font-size: 13px; font-variant-numeric: tabular-nums;
+    }
+    .metric .muted {
+      font-size: 12px; overflow-wrap: anywhere;
+    }
+    .metric-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; }
+    .metric-head strong { font-size: 17px; }
+    .track { height: 4px; margin: 4px 0; overflow: hidden; border-radius: 99px; background: var(--line); }
     .fill { height: 100%; width: var(--width); background: var(--color); border-radius: inherit; }
     .status-strip {
       display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -309,7 +343,7 @@
       background: var(--portrait-tone);
     }
     .relationship-positive {
-      --portrait-tone: var(--success); --portrait-soft: var(--success-soft);
+      --portrait-tone: var(--accent-2); --portrait-soft: var(--accent-soft);
     }
     .relationship-danger {
       --portrait-tone: var(--danger); --portrait-soft: var(--danger-soft);
@@ -327,8 +361,7 @@
       font-weight: 800; letter-spacing: .07em; text-transform: uppercase;
     }
     .editorial-signal strong {
-      display: block; margin-top: 2px; overflow: hidden;
-      text-overflow: ellipsis; white-space: nowrap; font-size: 13px;
+      display: block; margin-top: 2px; font-size: 13px; overflow-wrap: anywhere;
     }
     .portrait-layout {
       display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(230px, .7fr);
@@ -507,7 +540,7 @@
     .message-marker {
       position: relative; z-index: 1; display: grid; place-items: center;
       width: 28px; height: 28px; border: 3px solid var(--panel-solid);
-      border-radius: 50%; color: #fff; background: var(--accent);
+      border-radius: 50%; color: var(--panel-solid); background: var(--accent);
       font-size: 10px; font-weight: 850;
     }
     .message.assistant .message-marker { background: var(--success); }
@@ -632,6 +665,17 @@
     .bridge-copy strong { font-size: 12px; font-weight: 500; }
     .bridge-detail { color: var(--muted); font-size: 11px; margin-top: 6px; }
     .management-empty { grid-column: 1 / -1; padding: 40px 16px; border: 1px dashed var(--line-strong); border-radius: 14px; text-align: center; }
+    @media (max-width: 1120px) {
+      .workspace { grid-template-columns: 222px minmax(0, 1fr); gap: 12px; }
+      .shell { width: calc(100% - 32px); padding-top: 20px; }
+      .roster { padding: 10px; }
+      .profile-card { padding: 8px; gap: 7px; }
+      .portrait-layout, .rhythm-layout, .diagnostic-grid { grid-template-columns: minmax(0, 1fr); }
+      .portrait-copy { grid-template-columns: minmax(0, 1fr); }
+      .editorial-signals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .action-bar { align-items: stretch; flex-direction: column; }
+      .action-bar .actions { justify-content: flex-start; }
+    }
     @media (max-width: 1000px) {
       .management-list { grid-template-columns: 1fr; }
     }
@@ -639,14 +683,14 @@
       header { align-items: stretch; flex-direction: column; }
       .view-tabs { display: flex; }
       .view-tab { flex: 1; }
-      .workspace { grid-template-columns: 1fr; }
+      .workspace { grid-template-columns: minmax(0, 1fr); }
       .roster { position: static; max-height: none; }
       .roster-list {
         display: flex; max-height: none; overflow-x: auto; padding: 0 0 3px;
       }
       .profile-card { min-width: 220px; }
       .panel { grid-column: 1 / -1; }
-      .metrics, .status-strip, .trace-grid { grid-template-columns: 1fr; }
+      .trace-grid { grid-template-columns: minmax(0, 1fr); }
       .trace-step:not(:last-child)::after {
         content: "↓"; top: auto; right: 20px; bottom: -17px;
       }
@@ -670,9 +714,31 @@
       .session-card { padding: 18px; }
       .management-panel-head { align-items: flex-start; }
     }
+    @media (max-width: 540px) {
+      .shell { width: calc(100% - 24px); }
+      .panel { padding: 14px; }
+      .change-summary { padding: 12px 0; margin-bottom: 10px; }
+      .metrics { gap: 12px; }
+      .metric .muted { font-size: 11px; }
+      .metric-head { flex-wrap: wrap; font-size: 12px; }
+      .status-strip { grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 9px; }
+      .status-card {
+        display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: baseline;
+        padding: 6px 9px; border-radius: 9px; font-size: 12px;
+      }
+      .status-value { margin: 0; }
+      .status-detail { grid-column: 2; margin: 0; }
+      .section-head { gap: 6px; }
+      .toolbar { gap: 6px; }
+      .live, .bridge-badge { padding: 6px 8px; font-size: 11px; }
+      .management-filters { grid-template-columns: minmax(0, 1fr); }
+      .management-filters select { width: 100%; }
+    }
     @media (max-width: 420px) {
       .shell { width: min(100% - 20px, 1360px); padding-top: 16px; }
-      .editorial-signals, .rhythm-stats { grid-template-columns: 1fr; }
+      .metrics { gap: 10px; }
+      .metric-head strong { font-size: 15px; }
+      .metric-head { flex-direction: column; gap: 0; }
       .semantic-row { grid-template-columns: 1fr; gap: 4px; }
       .section-head { align-items: stretch; flex-direction: column; }
       .section-head > .pill, .section-head > .runtime-badge { align-self: flex-start; }
@@ -710,16 +776,16 @@
         aria-selected="false" aria-controls="management-view" tabindex="-1"
         data-view="management">相处设置</button>
     </div>
-    <div id="notice" class="notice"></div>
+    <div id="notice" class="notice" role="alert"></div>
     <input id="user-id" type="hidden">
     <div id="profile-view" class="workspace" role="tabpanel"
       aria-labelledby="view-tab-profile">
       <aside class="roster">
         <div class="roster-head">
-          <h2>已知用户</h2>
+          <h2>档案名册</h2>
           <span id="profile-count" class="count">0</span>
         </div>
-        <input id="profile-search" type="search" placeholder="搜索用户、平台或人格">
+        <input id="profile-search" type="search" aria-label="搜索用户、平台或人格" placeholder="搜索用户、平台或人格">
         <div id="profile-list" class="roster-list">
           <div class="empty">正在读取……</div>
         </div>
@@ -757,7 +823,7 @@
           <div>
             <div class="section-kicker">Plugin bridge</div>
             <h2>联动插件</h2>
-            <p class="muted">开启后由 Companion 状态机决定礼貌性沉默的注入时机，polite_silence 只负责执行拒答。</p>
+            <p class="muted">由 Companion 决定何时给模型沉默选项。模型提出请求后，是否执行仍由 polite_silence 判断。</p>
           </div>
           <span id="bridge-status" class="management-result"></span>
         </div>
@@ -768,7 +834,7 @@
             </div>
             <span class="management-toggle-cell">
               <small id="bridge-save-hint">即时保存</small>
-              <button id="silence-bridge-toggle" class="switch compact" type="button" role="switch"
+              <button id="silence-bridge-toggle" aria-label="礼貌性沉默桥接" class="switch compact" type="button" role="switch"
                 aria-checked="false" aria-busy="false"></button>
             </span>
           </div>
@@ -780,7 +846,7 @@
           <div>
             <div class="section-kicker">Session controls</div>
             <h2>相处设置</h2>
-            <p class="muted">选择起点只调整本人格的三维，保留冲突与正式关系。开关对同一私聊窗口的所有人格生效。</p>
+            <p class="muted">预设只调整这份档案的熟悉、信任和亲和，不抹去冲突或正式关系。开关对同一私聊窗口的所有人格生效。</p>
           </div>
           <span id="management-result" class="management-result">0 条</span>
         </div>
@@ -855,7 +921,7 @@
     }
     function num(value) {
       const number = Number(value);
-      return Number.isFinite(number) ? number.toFixed(1) : "-";
+      return Number.isFinite(number) ? String(+number.toFixed(1)) : "-";
     }
     function time(value) {
       const seconds = Number(value);
@@ -879,14 +945,14 @@
     const analysisStatusNames = {
       never: "尚未运行", running: "正在运行", signal: "发现信号",
       none: "未发现信号", applied: "已更新关系",
-      invalid: "无有效结果", interrupted: "被重载中断",
+      invalid: "无有效结果", interrupted: "分析已中断",
     };
     const signalNames = {
-      ...issueNames, none: "无", repair: "修复迹象",
+      ...issueNames, none: "无", repair: "修复迹象", received: "具体承接", correction: "误会澄清",
       premature_intimacy: "关系尚浅时推进亲密",
     };
     const reminderNames = {
-      none: "无", notice_pattern: "继续观察",
+      none: "无", notice_pattern: "继续观察", acknowledge: "可以顺着回应",
       express_preference: "可以自然表达互动偏好",
       keep_distance: "保持自然距离",
       hold_boundary: "维持当前边界", soften_for_repair: "允许谨慎回应修复",
@@ -963,6 +1029,68 @@
       notice.textContent = message;
       notice.classList.toggle("show", Boolean(message));
     }
+    function changeSummary(state, items, uiState) {
+      const change = state.last_change || {};
+      const action = String(change.action || "");
+      const at = Number(change.round) || 0;
+      const source = Number(change.evidence_round) || 0;
+      const quote = items.find(m => source && m.completed_round === source && m.role === "user");
+      const isLight = action.startsWith("light_");
+      const lightRecord = (isLight || action === "repair" || action === "repaired") && (state.light_analysis_history || []).find(r => r.source_round === at);
+      const titles = {
+        light_received: "对方认真接住了之前的话",
+        light_one_sided: "最近的对话以任务为主",
+        light_premature_intimacy: "关系尚浅，先保持距离",
+        correction: "新证据澄清了之前的误会",
+        dismiss: "先前的短期判断未获确认",
+        repair: "看到了具体的改变",
+        repaired: "这次冲突已经解决",
+        recovered: "相处重新变得自然",
+        one_sided: "连续的单向投入让关系有所保留",
+        ignored_expression: "表达过的偏好没有被回应",
+        boundary_violation: "说清楚的边界仍被越过",
+        degradation: "出现了直接针对人格的贬低",
+        coercion: "出现了强迫或威胁",
+        premature_intimacy: "先保持普通距离",
+        evolution: change.affinity > 0 ? "对相处多了些好感" : change.affinity < 0 ? "相处时多了些保留"
+          : change.trust > 0 ? "信任比之前更深了一点" : change.trust < 0 ? "信任有所下降"
+          : change.familiarity > 0 ? "彼此又熟悉了一些" : "对这段相处有了新感受",
+        preset: "已设置新的相处起点", bond: "确认了正式关系", unbond: "解除身份，保留相处经历",
+      };
+      let title = titles[action] || (isLight ? "这次互动需要留意边界" : "尚无变化记录");
+      const deltas = [["熟悉", change.familiarity], ["信任", change.trust], ["亲和", change.affinity]]
+        .filter(([, n]) => Number.isFinite(n) && n).map(([k, n]) => `${k} ${n > 0 ? "+" : ""}${num(n)}`);
+      if (change.before && change.before !== change.after) {
+        deltas.unshift(`${named(postureNames, change.before)} → ${named(postureNames, change.after)}`);
+      }
+      let reason = lightRecord?.evidence || "";
+      if (change.has_summary && at === state.last_deep_round) {
+        reason = state.relationship_summary || "";
+      }
+      if (!reason && state.active_issue?.evidence_round === source && source) reason = state.active_issue.summary;
+      if (source && !quote && !state.legacy) deltas.push(`第 ${source} 轮原话未显示`);
+      if (state.legacy) {
+        title = "旧档案待确认归属";
+        reason = "不会自动带入新人格。需要接续时，请在首次聊天前由管理员在原私聊发送 /clv2_claim。";
+      }
+      const label = state.legacy ? "升级提示" : action ? "最近变化" : "档案起点";
+      const projection = state.analysis_enabled === false && !state.active_injection ? ""
+        : taggedValue(state.next_compiled_preview, action === "light_received" ? "表达" : "投入");
+      const note = isLight && !deltas.length ? "短期观察 · 不改分数" : deltas.join("　");
+      return `<section class="change-summary" aria-label="最近的相处变化">
+        <div class="change-meta"><span>${label}${at && !state.legacy ? `　/　第 ${at} 轮` : ""}</span>
+          <span>${state.legacy ? "" : esc(note)}</span></div>
+        <h3>${esc(title)}</h3>
+        ${reason ? `<p>${esc(reason)}</p>` : ""}
+        ${projection && !state.legacy ? `<p class="next-hint"><b>下次参考</b>${esc(projection)}</p>` : ""}
+        ${quote && !state.legacy ? `<details data-profile-disclosure="source" data-source-round="${source}" ${uiState.sourceRound === source ? "open" : ""}>
+          <summary data-focus-key="source">查看第 ${source} 轮的用户原话</summary>
+          <blockquote>${esc(quote.content)}</blockquote>
+        </details>` : ""}
+      </section>`;
+    }
+
+
     function metric(label, value, semantic, min, max, color) {
       const number = Number(value);
       const width = Number.isFinite(number)
@@ -988,11 +1116,11 @@
         `<dt>${esc(key)}</dt><dd>${esc(value)}</dd>`).join("")}</dl>`;
     }
     function tokenValue(value) {
-      return Number.isFinite(Number(value)) ? String(Number(value)) : "提供商未报告";
+      return value != null && value !== "" && Number.isFinite(Number(value)) ? String(Number(value)) : "提供商未报告";
     }
     function cacheRatio(value) {
       const number = Number(value);
-      return Number.isFinite(number) ? `${(number * 100).toFixed(1)}%` : "提供商未报告";
+      return value != null && value !== "" && Number.isFinite(number) ? `${(number * 100).toFixed(1)}%` : "提供商未报告";
     }
     function jsonView(value, empty = "暂无记录。") {
       if (!value || (typeof value === "object" && !Object.keys(value).length)) return empty;
@@ -1059,6 +1187,7 @@
         profileUiStates.set(key, {
           semanticTab: "next",
           messagesExpanded: false,
+          sourceRound: 0,
           diagnosticsOpen: null,
           rawPromptOpen: { next: false, previous: false },
         });
@@ -1076,6 +1205,8 @@
       }
       const diagnostics = dashboard.querySelector('[data-profile-disclosure="diagnostics"]');
       if (diagnostics) state.diagnosticsOpen = diagnostics.open;
+      const source = dashboard.querySelector('[data-profile-disclosure="source"]');
+      state.sourceRound = source?.open ? Number(source.dataset.sourceRound) : 0;
       dashboard.querySelectorAll("[data-raw-prompt]").forEach(details => {
         state.rawPromptOpen[details.dataset.rawPrompt] = details.open;
       });
@@ -1090,7 +1221,7 @@
       return active.matches?.("input, textarea, select, [contenteditable='true']");
     }
     function updateLiveStatus() {
-      const paused = hasTextSelection() || isEditing();
+      const paused = hasTextSelection() || isEditing() || Boolean(pendingAction || busyAction);
       liveStatus.classList.toggle("paused", paused);
       $("#live-status-text").textContent = paused ? "已暂停" : "实时";
     }
@@ -1102,7 +1233,12 @@
       let label = "";
       let tone = "muted";
       let title = "";
-      if (bridgeState.managed) {
+      if (bridgeState.manual_override) {
+        label = "已保留手动设置";
+        title = "检测到上游手动调整，不再改动";
+      } else if (bridgeState.enabled && bridgeState.capture_enabled === false) {
+        label = "捕获关闭 · 不接管";
+      } else if (bridgeState.managed) {
         label = "拒答桥接已接管";
         tone = "ok";
         title = "companion 状态机接管 polite_silence 的拒答注入时机";
@@ -1136,7 +1272,9 @@
       toggle.setAttribute("aria-busy", pendingBridgeToggle ? "true" : "false");
       $("#bridge-save-hint").textContent = pendingBridgeToggle ? "保存中" : "即时保存";
       let detail = "";
-      if (bridgeState.managed) detail = "已接管：注入时机由状态机决定";
+      if (bridgeState.manual_override) detail = "上游已手动调整，保留原设置";
+      else if (bridgeState.enabled && bridgeState.capture_enabled === false) detail = "已关闭捕获，不接管";
+      else if (bridgeState.managed) detail = "已接管：注入时机由状态机决定";
       else if (bridgeState.enabled && bridgeState.active && bridgeState.plugin_installed) {
         detail = "已启用：待消息触发接管";
       }
@@ -1258,7 +1396,7 @@
         }
         return Number(right.updated_at || 0) - Number(left.updated_at || 0);
       });
-      managementResult.textContent = `${visible.length} 条`;
+      managementResult.textContent = `${visible.length} 份档案`;
       document.querySelectorAll("[data-status-filter]").forEach(button => {
         button.setAttribute(
           "aria-pressed",
@@ -1285,7 +1423,7 @@
         return `<article class="session-card">
           <div class="session-card-head">
             <button class="session-link" type="button" data-open-profile="${encodedId}"
-              aria-label="打开 ${esc(sender)} 的关系档案">
+              aria-label="打开 ${esc(sender)} 的 ${esc(sessionType)} 档案">
               <span class="avatar">${esc(initial(sender))}</span>
               <span class="session-link-copy">
                 <strong>${esc(sender)}</strong>
@@ -1309,14 +1447,14 @@
           <div class="preset-options" role="group" aria-label="为 ${esc(sender)} 应用关系预设">
             ${presetOptions.map(([value, label, hint]) => `<button type="button" class="preset-button"
               data-relationship-preset="${encodedId}" data-preset="${value}"
-              aria-label="为 ${esc(sender)} 应用${label}档"
+              aria-label="为 ${esc(sender)} 的 ${esc(sessionType)} 应用${label}档"
               ${presetPending ? 'aria-busy="true" disabled' : ""}>
               <span>${label}</span><small>${hint}</small>
             </button>`).join("")}
           </div>
           `}
           <div class="session-card-footer">
-            <span class="state-badge ${enabled ? "enabled" : ""}">${pending ? "保存中…" : enabled ? "陪伴已开启" : "陪伴已关闭"}</span>
+            <span class="state-badge ${enabled ? "enabled" : ""}">${pending ? "保存中…" : enabled ? "窗口已开启" : "窗口已关闭"}</span>
             <time>最后更新 ${esc(time(item.updated_at))}</time>
           </div>
         </article>`;
@@ -1479,7 +1617,9 @@
       displayed = state;
       const uiState = profileUiState(profileUserId);
       const issue = state.active_issue;
-      const light = state.light_guidance;
+      const guidance = state.light_guidance;
+      const light = guidance && guidance.source_round <= state.round_sequence
+        && state.round_sequence < guidance.expires_after_round ? guidance : null;
       const lightHistory = Array.isArray(state.light_analysis_history)
         ? state.light_analysis_history
         : [];
@@ -1558,24 +1698,25 @@
             </div>
             <span class="pill">${esc(named(stageNames, state.relationship_stage))}</span>
           </div>
+          ${changeSummary(state, messageItems, uiState)}
           <div class="metrics">
-            ${metric("熟悉度", state.familiarity, semantics.familiarity, 0, 100, "#4b65d1")}
-            ${metric("信任度", state.trust, semantics.trust, 0, 100, "#2d9b75")}
-            ${metric("亲和度", state.affinity, semantics.affinity, -100, 100, "#c65d86")}
+            ${metric("熟悉度", state.familiarity, semantics.familiarity, 0, 100, "#77819e")}
+            ${metric("信任度", state.trust, semantics.trust, 0, 100, "#c1915a")}
+            ${metric("亲和度", state.affinity, semantics.affinity, -100, 100, "#b46676")}
           </div>
           <div class="status-strip">
             <div class="status-card ${state.active_injection ? "tone-success" : ""}">
-              <span class="status-label">Injection</span>
+              <span class="status-label">关系提示</span>
               <span class="status-value">${state.legacy ? "未认领 · 不注入" : !state.enabled ? "本窗口已关闭" : state.active_injection ? (health.capture_enabled === false ? "只读旧档" : "启用关系提示") : "仅观察 · 不注入"}</span>
               <span class="status-detail">${esc(health.operation_mode || "-")} mode · 第 ${esc(state.round_sequence ?? 0)} 轮</span>
             </div>
             <div class="status-card ${analysisRunning ? "tone-warning" : ""}">
-              <span class="status-label">Analysis</span>
+              <span class="status-label">最近分析</span>
               <span class="status-value">${esc(analysisRunning ? named(analysisKindNames, state.last_analysis_kind) + "运行中" : named(analysisStatusNames, state.last_analysis_status))}</span>
-              <span class="status-detail">${state.last_analysis_round ? `最近覆盖第 ${esc(state.last_analysis_round)} 轮` : "尚无分析结果"}</span>
+              <span class="status-detail">${state.last_analysis_round ? `最近覆盖第 ${esc(state.last_analysis_round)} 轮` : "尚无分析记录"}</span>
             </div>
             <div class="status-card ${feelingTone}">
-              <span class="status-label">Feeling trace</span>
+              <span class="status-label">上次感受</span>
               <span class="status-value">${esc(feelingStatus)}</span>
               <span class="status-detail">${esc(currentFeeling || "档案尚未形成第一人称态度")}</span>
             </div>
@@ -1609,7 +1750,7 @@
                 : "无待处理问题")}</strong>
             </div>
             <div class="editorial-signal">
-              <span>拒答</span>
+              <span>沉默请求</span>
               <strong>${state.silence_count
                 ? `${state.silence_count} 次${state.last_silence_event ? ` · 最近 ${state.last_silence_event.duration_minutes} 分钟` : ""}`
                 : "无记录"}</strong>
@@ -1636,7 +1777,7 @@
               ${compactFacts([
                 ["当前人格", state.persona_id],
                 ["人格来源", named(personaSourceNames, state.persona_source)],
-                ["人格解析", state.persona_error || "正常"],
+                ["人格解析", state.legacy ? "归属未确认" : state.persona_error || "正常"],
                 ["绑定窗口", state.bond_user_id],
                 ["绑定时间", time(state.bond_bound_at)],
                 ["问题摘要", issue?.summary],
@@ -1654,7 +1795,7 @@
               <h2>互动节奏</h2>
             </div>
             <span class="runtime-badge ${state.enabled ? "enabled" : ""}">
-              ${state.enabled ? "陪伴已开启" : "陪伴已关闭"}
+              ${state.legacy ? "旧档待认领" : state.enabled ? "陪伴已开启" : "陪伴已关闭"}
             </span>
           </div>
           <div class="rhythm-layout">
@@ -1850,11 +1991,11 @@
                 ])}
               </section>
               <section class="diagnostic-card wide">
-                <h3>拒答事件</h3>
+                <h3>拒答事件 · 模型请求，未核实执行结果</h3>
                 ${facts([
                   ["累计次数", state.silence_count ?? 0],
                   ["最近目标", state.last_silence_event?.target_id || "-"],
-                  ["沉默时长", state.last_silence_event ? `${state.last_silence_event.duration_minutes} 分钟` : "-"],
+                  ["请求时长", state.last_silence_event ? `${state.last_silence_event.duration_minutes} 分钟` : "-"],
                   ["触发轮次", state.last_silence_event?.source_round ?? "-"],
                 ])}
               </section>
@@ -1920,6 +2061,11 @@
         }
       }
     }
+    async function refreshHealth() {
+      lastHealth = await apiGet(path("health"));
+      renderBridgeBadge(lastHealth);
+      renderBridgeControl();
+    }
     async function syncLive(silent = true) {
       if (document.hidden || loading || autoSyncing || (silent && (pendingAction || busyAction))) return;
       if (silent && (hasTextSelection() || isEditing())) {
@@ -1931,6 +2077,8 @@
         await loadSessions({ silent });
         if (activeView === "profile" && input.value) {
           await refresh({ silent });
+        } else {
+          await refreshHealth();
         }
       } catch (error) {
         showError(error.message || String(error));
@@ -1947,6 +2095,7 @@
       pendingAction = null;
       const box = $("#approval");
       if (box) box.hidden = true;
+      updateLiveStatus();
     }
     function selectProfile(userId) {
       cancelAction();
@@ -2000,6 +2149,7 @@
       box.querySelector("p").textContent = note;
       const approve = box.querySelector("[data-approve]");
       approve.textContent = label;
+      updateLiveStatus();
       approve.classList.toggle("danger", name === "reset" || Boolean(preview));
       box.hidden = false;
       box.querySelector("[data-cancel]").focus({preventScroll: true});
@@ -2013,6 +2163,7 @@
       const {name, userId, ticket} = action;
       cancelAction();
       busyAction = action;
+      updateLiveStatus();
       const btn = dashboard.querySelector(`[data-action="${name}"]`);
       const original = btn.textContent;
       btn.textContent = name === "rebuild" && !ticket ? "正在计算预览…" : "正在处理…";
@@ -2037,6 +2188,7 @@
         if (userId === input.value) showError(error.message || String(error));
       } finally {
         busyAction = null;
+        updateLiveStatus();
         if (btn.isConnected) {
           btn.textContent = original;
           btn.disabled = false;
@@ -2134,7 +2286,10 @@
       try {
         const sessions = await loadSessions();
         if (input.value) await refresh();
-        else dashboard.innerHTML = `<section class="panel wide"><div class="empty">暂无会话。完成一次私聊后即可在此查看关系档案。</div></section>`;
+        else {
+          dashboard.innerHTML = '<section class="panel wide"><div class="empty">暂无会话。完成一次私聊后即可在此查看关系档案。</div></section>';
+          await refreshHealth();
+        }
       } catch (error) {
         showError(error.message || String(error));
       }

@@ -183,6 +183,7 @@ def test_bond_sets_small_preference_floor_without_clearing_issue(tmp_path, monke
         persisted.affinity,
     ) == (35, 60, 15)
     assert persisted.posture == "reserved"
+    assert persisted.last_change["action"] == "bond" and not persisted.last_change["evidence_round"]
     assert persisted.active_issue
     assert persisted.active_issue.kind == "one_sided"
     assert persisted.impression == "我已经不想继续这样单方面投入"
@@ -240,6 +241,7 @@ def test_unbond_preserves_profile_and_rebind_clears_former_without_relift(tmp_pa
     unbond_reply, former, rebind_reply, rebound = asyncio.run(run())
     assert unbond_reply == ["关系名我收回了，发生过的事不清零。以后还是看你怎么待我。"]
     assert former.former_bond is True
+    assert former.last_change["action"] == "unbond"
     assert (former.familiarity, former.trust, former.affinity) == (
         72,
         41,

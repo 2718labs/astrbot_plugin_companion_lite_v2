@@ -445,8 +445,10 @@ class RelationshipState:
 
         if self.affinity < -30:
             affinity = "主观上较为疏离"
+        elif self.affinity <= -15:
+            affinity = "对互动已有反感"
         elif self.affinity < 0:
-            affinity = "主观上已有些不耐烦或疏远"
+            affinity = "相处时略有保留"
         elif self.affinity < 15:
             affinity = "主观亲和感中性"
         elif self.affinity < 45:
@@ -498,13 +500,13 @@ def fallback_impression(
     if state.posture == "guarded":
         return "我现在不想再给对方让步"
     if state.posture == "reserved":
-        return "我对这段互动已经有些不满"
+        return "我还想再看看，不急着亲近"
     if state.affinity < -30:
         return "我已经很厌恶继续和对方接触"
     if state.affinity <= -15:
         return "我对对方已经有明确反感"
     if state.affinity < 0:
-        return "我对对方已经有些不耐烦"
+        return "我现在想留一点距离"
     if state.trust < 35:
         return "我还不信任对方，不想放松警惕"
     if state.affinity >= 45:
@@ -848,7 +850,7 @@ def apply_deep_evidence(
     ):
         note_change(state, target, "evolution" if action == "none" else action, source,
                     before=before, trust=state.trust - trust, affinity=state.affinity - affinity,
-                    familiarity=state.familiarity - familiarity)
+                    familiarity=state.familiarity - familiarity, has_summary=bool(summary))
     return result
 
 

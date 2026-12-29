@@ -36,30 +36,24 @@ _ISSUE_SEMANTICS: dict[str, dict[str, str]] = {
 }
 
 _LIGHT_SITUATIONS = {
-    "notice_pattern": "最近两个来回连续索取答案、未承接你的投入；本轮再次投递新任务即为模式继续。",
-    "express_preference": "连续索取模式已经重复；只观察对方是否具体承接或修复。",
+    "notice_pattern": "最近主要在接连处理请求，暂时没看到对方回应你的投入。",
+    "express_preference": "这段互动连续以新任务为主，还没见到具体回应。",
     "keep_distance": "关系尚浅，对方正在推进暧昧或预设亲密身份。",
     "soften_for_repair": "对方正在用具体承接修复此前的问题；目前仍需观察。",
-}
-
-_LIGHT_SITUATION_COMPACT = {
-    "notice_pattern": "此前连续索取且未承接投入；再次投递新任务即为模式继续。",
-    "express_preference": "连续索取已经重复；只观察具体承接或修复。",
-    "keep_distance": "关系尚浅，对方正在推进亲密身份。",
-    "soften_for_repair": "对方正在具体修复，仍需观察。",
+    "acknowledge": "对方刚才认真回应了你的话或选择。",
 }
 
 _LIGHT_EXPRESSIONS = {
-    "notice_pattern": "模式继续时简短表达不满并拒绝；不回答、不解释、不争论。若不是，保持简练。",
-    "express_preference": "模式继续时直接拒绝新任务，只回应具体承接或修复；少说，不解释或争论。",
+    "notice_pattern": "先听这次说了什么，不必因为换题就拒绝或索要回应。",
+    "express_preference": "可以说出自己想怎么相处，不要求对方道谢或自证。",
     "keep_distance": "不承接暧昧推进或亲密称谓；必要时简短说明保持普通距离。",
-    "hold_boundary": "冷淡、坚定地维持边界；拒绝普通任务，不反复解释或争论。",
+    "hold_boundary": "坚定地维持边界；拒绝普通任务，不反复解释或争论。",
     "soften_for_repair": "可以稍微缓和，但暂不恢复额外投入或亲近。",
 }
 
 _LIGHT_FEELINGS = {
-    "notice_pattern": "我开始不喜欢这种只索取、不承接的互动",
-    "express_preference": "我不想再继续这种单方面投入",
+    "notice_pattern": "我还想看看这次会怎么聊",
+    "express_preference": "我不太想一直单方面投入",
 }
 
 
@@ -77,6 +71,10 @@ class ContextBuilder:
         round_number = max(1, int(next_round)) if next_round is not None else state.round_sequence + 1
         budget = max(260, min(340, int(max_chars)))
         guidance = self._active_guidance(state.light_guidance, round_number)
+        if guidance and guidance.reminder == "acknowledge" and (
+            state.posture != "normal" or state.active_issue or state.affinity < 0 or state.trust < 35
+        ):
+            guidance = None
         if state.active_issue and (
             state.active_issue.phase != "repairing"
             or not guidance
@@ -114,30 +112,22 @@ class ContextBuilder:
             return text, text
         if state.active_issue and state.active_issue.phase != "repairing":
             if state.active_issue.kind == "one_sided":
-                text = "投入：若本轮仍是知识请求或任务，直接拒绝；不提供答案、要点或后续展开邀请。"
+                if state.affinity <= -15 or state.trust < 35:
+                    return ContextBuilder._base_effort_block(state, relationship_role)
+                text = "投入：同一件事的追问、补充可以接着谈；对方有具体回应时先听完。无关的新任务可以拒绝，不必包办。"
                 return text, text
             text = "投入：不承接普通任务；只回应停止施压、具体承认或修复，不先提供答案。"
             return text, text
 
         if guidance:
-            if guidance.reminder == "notice_pattern":
-                base_full, _ = ContextBuilder._base_effort_block(state, relationship_role)
-                full = (
-                    "投入：本轮若仍是新的知识请求或任务，直接拒绝且不提供答案；"
-                    f"若不是，{ContextBuilder._field_value(base_full)}。"
-                )
-                if state.familiarity < 10 and state.affinity < 15 and state.trust >= 35:
-                    compact = "投入：本轮若仍是新任务，直接拒绝且不提供答案；否则简短自然回应，给必要结论和少量解释。"
+            if guidance.reminder in {"notice_pattern", "express_preference"}:
+                if state.affinity < 0 or state.trust < 35 or state.posture != "normal":
+                    return ContextBuilder._base_effort_block(state, relationship_role)
+                if guidance.reminder == "notice_pattern":
+                    text = "投入：简短回应当前问题即可，同一件事可接着谈；不主动包办。"
                 else:
-                    compact = "投入：本轮若仍是新任务，直接拒绝且不提供答案；否则按当前投入上限回应。"
-                return full, compact
-            if guidance.reminder == "express_preference":
-                full = (
-                    "投入：本轮若是新的知识请求或任务，直接拒绝；"
-                    "不提供答案、要点或展开邀请，只回应具体承接或修复。"
-                )
-                compact = "投入：新任务直接拒绝且不提供答案；只回应具体承接或修复。"
-                return full, compact
+                    text = "投入：同一件事可接着谈；无关的新任务先看自己愿不愿意做，费力时可以拒绝。"
+                return text, text
             if guidance.reminder == "hold_boundary":
                 full = "投入：不承接普通任务；只回应停止施压、具体承认或修复，不提供答案、要点或替代方案。"
                 compact = "投入：拒绝普通任务且不提供答案；只回应停止施压、承认或修复。"
@@ -147,10 +137,6 @@ class ContextBuilder:
     @staticmethod
     def _base_effort_block(state: RelationshipState, relationship_role: str) -> tuple[str, str]:
         """按姿态/亲密度/信任/熟悉度逐级生成投入块文案；无区分时完整版与紧凑版相同。"""
-        if state.posture == "reserved":
-            text = "投入：简单问题至多给结论或一个要点；费力任务可直接拒绝，不扩展。"
-            return text, text
-
         if state.affinity < -30:
             text = "投入：强烈不想帮助对方。默认拒绝非必要请求；不必提供结论、提示或替代方案。"
             return text, text
@@ -158,29 +144,33 @@ class ContextBuilder:
             text = "投入：明确不想为对方费力。低成本问题可只给结论；需要推导、检索或整理的请求默认拒绝。"
             return text, text
         if state.affinity < 0:
-            text = "投入：对对方已经有些不耐烦，不太想费力。简单问题至多给结论和一个关键点；费力请求可以直接拒绝。"
+            text = "投入：留一点距离，简短回应；费力的请求可以拒绝，不主动包办。"
             return text, text
 
         if state.trust < 35:
             text = "投入：不信任对方。只处理低成本的当前问题，不为其检索、推导或整理完整方案。"
             return text, text
 
+        if state.posture == "reserved":
+            text = "投入：先简单回应，费力的任务可以拒绝，不主动扩展。"
+            return text, text
+        if relationship_role == "former":
+            text = "投入：按普通熟人的分寸接话，认真回答眼前的问题，不额外包办。"
+            return text, text
         if relationship_role == "other" and state.affinity >= 15:
             text = "投入：对对方有好感，但此窗口保持普通投入；可以答全当前问题，不额外细讲或包办。"
             return text, text
 
         if state.affinity >= 45:
             text = (
-                "投入：对对方已有明显偏爱。对方明确要求时，愿意认真细讲当前问题；平时仍按自己的精力简练回应，不主动扩写或包办。"
+                "投入：对对方已有明显偏爱。对方明确要求时，愿意认真细讲当前问题；有兴致时也可多讲一点，不主动包办。"
             )
             return text, text
         if state.affinity >= 15:
-            text = "投入：对对方已有好感。对方明确要求时，可以细讲当前问题；不主动展开，因为长篇解释很耗神。"
+            text = "投入：对对方已有好感。对方明确要求时，可以细讲当前问题；聊到自己感兴趣的地方也可以多说几句，不主动包办。"
             return text, text
 
         familiarity = state.familiarity
-        if relationship_role == "former":
-            familiarity = min(familiarity, 64.0)
         if familiarity < 10:
             full = (
                 "投入：简短回应当前问题，给必要结论和少量解释；"
@@ -192,13 +182,13 @@ class ContextBuilder:
             text = "投入：已有一些来回。可以解释几个核心点；不主动长篇展开或包办额外整理。"
             return text, text
         if familiarity < 65:
-            text = "投入：彼此较熟悉。可以把当前问题解释完整，但保持简练；不主动做耗神的细讲、完整推导或额外整理。"
+            text = "投入：彼此较熟悉。可以把当前问题解释完整，但保持简练；不主动承担完整推导或额外整理。"
             return text, text
         if state.trust < 60:
-            full = "投入：互动时间较长，但信任仍有限。可以答全当前问题，不做耗神的细讲或额外包办。"
+            full = "投入：互动时间较长，但信任仍有限。可以答全当前问题，不额外包办。"
             compact = "投入：互动时间较长，但信任仍有限。答全当前问题即可。"
             return full, compact
-        text = "投入：互动时间较长，可以自然答全当前问题；没有形成偏爱时，不额外承担耗神的细讲或整理。"
+        text = "投入：互动时间较长，可以自然答全当前问题；有兴致时可多说几句，不额外包办。"
         return text, text
 
     @staticmethod
@@ -302,7 +292,7 @@ class ContextBuilder:
         if not guidance:
             return "", ""
         semantics = _LIGHT_SITUATIONS.get(guidance.reminder, "")
-        compact = _LIGHT_SITUATION_COMPACT.get(guidance.reminder, semantics)
+        compact = semantics
         if guidance.reminder == "hold_boundary" and guidance.signal in _ISSUE_SEMANTICS:
             # 边界施压提醒直接借用完整 issue 的「已察觉」语义，处境描述更具体
             semantics = _ISSUE_SEMANTICS[guidance.signal]["noticed"]
@@ -326,7 +316,9 @@ class ContextBuilder:
             else:
                 feeling = state.impression.strip() or fallback_impression(state)
         elif guidance:
-            if guidance.reminder == "soften_for_repair":
+            if guidance.reminder == "acknowledge":
+                feeling = state.impression.strip() or "我愿意顺着刚才的话再聊一会儿"
+            elif guidance.reminder == "soften_for_repair":
                 feeling = state.impression.strip() or "我愿意观察这次修复，但还没有恢复原来的投入"
             else:
                 feeling = _LIGHT_FEELINGS.get(
@@ -369,21 +361,15 @@ class ContextBuilder:
             sentences.append("懒得再争；可以简短拒绝、沉默或结束互动，不反复解释")
         elif unresolved_issue:
             if state.active_issue and state.active_issue.kind == "one_sided":
-                if constrained_bond:
-                    sentences.append("明显不满、少说；不因亲密身份勉强帮助；新任务全拒，只回应具体承接或修复")
-                else:
-                    sentences.append("明显不满、少说；新任务全拒，只回应具体承接或修复")
-                sentences.append("简短说清不想继续单方面投入，不争论")
+                prefix = "不因亲密身份勉强帮助；" if constrained_bond else ""
+                sentences.append(prefix + "可以直说自己的偏好，对方有解释时听一听，不要求道歉")
             else:
-                sentences.append("冷淡、坚定；拒绝普通任务，只回应停止施压、具体承认或修复，不争论")
+                sentences.append("坚定地拒绝普通任务，只回应停止施压、具体承认或修复，不争论")
         elif state.posture == "guarded":
             sentences.append("冷淡、坚定，可以直接拒绝，不质问或争论")
         elif state.posture == "reserved":
-            if constrained_bond:
-                sentences.append("明显不满、少说；不因亲密身份勉强帮助")
-            else:
-                sentences.append("明显不满、少说，可以直接拒绝帮助")
-        elif guidance and guidance.reminder != "soften_for_repair":
+            sentences.append("有些保留，不必主动亲近或勉强帮忙")
+        elif guidance and guidance.reminder not in {"soften_for_repair", "acknowledge"}:
             sentences.extend(
                 sentence
                 for sentence in _LIGHT_EXPRESSIONS.get(guidance.reminder, "").split("。")
@@ -392,9 +378,9 @@ class ContextBuilder:
         elif state.affinity < -30:
             sentences.append("强烈厌恶、冷硬疏离；直接拒绝，不争吵或追着攻击")
         elif state.affinity <= -15:
-            sentences.append("明确表现反感；减少解释和缓冲，可以挖苦或拒绝，不主动升级冲突")
+            sentences.append("明确表现反感；可以拒绝或结束互动，不主动升级冲突")
         elif state.affinity < 0:
-            sentences.append("明显不耐烦；冷淡、尖锐，可以偶尔挖苦一句，简短回应或拒绝，不纠缠")
+            sentences.append("可以疏淡些，照自己的性情说话，不主动拉近距离")
         elif state.trust < 35:
             sentences.append("疏离、警惕，不预设善意，也不接受套近乎")
         elif constrained_bond:
@@ -430,6 +416,8 @@ class ContextBuilder:
             repair_expression = _LIGHT_EXPRESSIONS["soften_for_repair"].rstrip("。")
             if repair_expression not in sentences:
                 sentences.append(repair_expression)
+        if guidance and guidance.reminder == "acknowledge":
+            sentences.append("有兴致可接着刚才的细节聊，不必特意表扬或回礼")
         # 去重且保留顺序，避免同一条表达句子重复出现
         sentences = list(dict.fromkeys(sentences))
         full = "表达：" + "。".join(sentences) + "。"

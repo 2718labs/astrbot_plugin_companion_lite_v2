@@ -63,7 +63,11 @@ def test_preset_preserves_other_state_and_isolates_sessions(plugin):
         messages = plugin.storage.get_recent_messages(user_id)
         await plugin.webui.apply_preset(user_id, 'friend')
         after = (await plugin._load_state(user_id)).to_dict()
-        assert {key for key in before if before[key] != after[key]} == {'familiarity', 'trust', 'affinity'}
+        changed = {key for key in before if before[key] != after[key]}
+        assert changed == {'familiarity', 'trust', 'affinity', 'last_change'}
+        change = after['last_change']
+        assert change['action'] == 'preset' and change['evidence_round'] == 0
+        assert change['affinity'] == after['affinity'] - before['affinity']
         assert not plugin.storage.is_user_enabled(user_id)
         assert plugin.storage.get_bond('test-persona') == bond
         assert plugin.storage.get_recent_messages(user_id) == messages

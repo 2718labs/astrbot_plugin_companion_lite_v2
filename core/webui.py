@@ -20,6 +20,7 @@ from .models import (
 )
 from .persona import PersonaResolution
 from .protocol import COMPANION_PROTOCOL_VERSION
+from .timeline import note_manual_change
 from . import web as web_mod
 
 # 一次应用的三轴起点；不保存档位，不覆盖冲突或正式绑定。
@@ -287,7 +288,9 @@ class WebUIController:
             state = await self.plugin._load_state(user_id)
             if state.active_issue:
                 state.active_issue.discard_refund()
+            previous = state.familiarity, state.trust, state.affinity
             state.familiarity, state.trust, state.affinity = RELATIONSHIP_PRESETS[preset]
+            note_manual_change(state, "preset", previous)
             self.plugin._save_state(state)
         return {"ok": True, "user_id": user_id, "preset": preset}
 

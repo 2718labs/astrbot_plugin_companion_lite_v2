@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 
 from .models import RelationshipState, fallback_impression
+from .timeline import note_manual_change
 
 
 class CommandsController:
@@ -69,6 +70,7 @@ class CommandsController:
             user_id = self.plugin.storage.profile_for(umo, resolution.persona_id, create=True)
             async with self.plugin._response_lock(user_id):
                 state = await self.plugin._load_state(user_id)
+                previous = state.familiarity, state.trust, state.affinity
                 was_former = state.former_bond
                 state.former_bond = False
                 if not was_former:
@@ -79,6 +81,7 @@ class CommandsController:
                     state.affinity = max(state.affinity, 15.0)
                 if not state.impression:
                     state.impression = fallback_impression(state)
+                note_manual_change(state, "bond", previous)
                 self.plugin._save_state(state)
         yield event.plain_result("行，这个位置给你了。只有一个——以后怎么待我，自己掂量。")
 
@@ -97,6 +100,7 @@ class CommandsController:
             async with self.plugin._response_lock(user_id):
                 state = await self.plugin._load_state(user_id)
                 state.former_bond = True
+                note_manual_change(state, "unbond", (state.familiarity, state.trust, state.affinity))
                 self.plugin._save_state(state)
         yield event.plain_result("关系名我收回了，发生过的事不清零。以后还是看你怎么待我。")
 

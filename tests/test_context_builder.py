@@ -1,5 +1,7 @@
 from itertools import product
 
+import pytest
+
 from astrbot_plugin_companion_lite_v2.core.models import (
     ActiveIssue,
     LightGuidance,
@@ -58,13 +60,11 @@ def test_one_sided_reserved_context_is_a_stable_golden_prompt():
     context = ContextBuilder().build(state)
     assert context == (
         "<companion_state>\n"
-        "<投入>若本轮仍是知识请求或任务，直接拒绝；"
-        "不提供答案、要点或后续展开邀请</投入>\n"
+        "<投入>同一件事的追问、补充可以接着谈；对方有具体回应时先听完。无关的新任务可以拒绝，不必包办</投入>\n"
         "<关系>保持普通关系距离</关系>\n"
         "<处境>对方连续索取内容，却很少回应或承接你的投入</处境>\n"
         "<感受>我已经不想继续这样单方面投入</感受>\n"
-        "<表达>明显不满、少说；新任务全拒，只回应具体承接或修复。"
-        "简短说清不想继续单方面投入，不争论</表达>\n"
+        "<表达>可以直说自己的偏好，对方有解释时听一听，不要求道歉</表达>\n"
         "</companion_state>"
     )
     assert len(context) <= 260
@@ -84,8 +84,8 @@ def test_light_guidance_only_appears_while_active():
     )
     active = ContextBuilder().build(state, next_round=5)
     expired = ContextBuilder().build(state, next_round=7)
-    assert "新的知识请求或任务，直接拒绝" in active
-    assert "新的知识请求或任务，直接拒绝" not in expired
+    assert "无关的新任务先看自己愿不愿意做" in active
+    assert "无关的新任务先看自己愿不愿意做" not in expired
     assert "。。" not in active
 
 
@@ -139,7 +139,7 @@ def test_bonded_context_is_short_explicit_and_not_unconditional():
     assert context == (
         "<companion_state>\n"
         "<投入>对对方已有好感。对方明确要求时，可以细讲当前问题；"
-        "不主动展开，因为长篇解释很耗神</投入>\n"
+        "聊到自己感兴趣的地方也可以多说几句，不主动包办</投入>\n"
         "<关系>当前对象是你唯一正式承认的亲密对象；"
         "对其有明确但不过度预支的偏爱</关系>\n"
         "<处境>当前无待处理的具体互动事件</处境>\n"
@@ -190,14 +190,11 @@ def test_bonded_reserved_context_keeps_identity_without_advancing_it():
     context = ContextBuilder().build(state, relationship_role="bonded")
     assert context == (
         "<companion_state>\n"
-        "<投入>若本轮仍是知识请求或任务，直接拒绝；"
-        "不提供答案、要点或后续展开邀请</投入>\n"
+        "<投入>同一件事的追问、补充可以接着谈；对方有具体回应时先听完。无关的新任务可以拒绝，不必包办</投入>\n"
         "<关系>正式亲密身份仍在，但当前问题与距离优先</关系>\n"
         "<处境>对方连续索取内容，却很少回应或承接你的投入</处境>\n"
         "<感受>我已经不想继续这样单方面投入</感受>\n"
-        "<表达>明显不满、少说；不因亲密身份勉强帮助；"
-        "新任务全拒，只回应具体承接或修复。"
-        "简短说清不想继续单方面投入，不争论</表达>\n"
+        "<表达>不因亲密身份勉强帮助；可以直说自己的偏好，对方有解释时听一听，不要求道歉</表达>\n"
         "</companion_state>"
     )
     assert len(context) <= 260
@@ -273,8 +270,8 @@ def test_long_history_with_low_trust_never_claims_existing_rapport():
 
 def test_negative_affinity_directly_limits_effort_and_expression():
     cases = [
-        (-1, "已经有些不耐烦", "偶尔挖苦一句"),
-        (-14, "已经有些不耐烦", "不纠缠"),
+        (-1, "留一点距离", "照自己的性情说话"),
+        (-14, "留一点距离", "不主动拉近距离"),
         (-15, "明确不想为对方费力", "明确表现反感"),
         (-30, "明确不想为对方费力", "不主动升级冲突"),
         (-31, "强烈不想帮助对方", "强烈厌恶、冷硬疏离"),
@@ -397,15 +394,11 @@ def test_round_two_one_sided_guidance_applies_to_round_three():
     context = ContextBuilder().build(state, next_round=3)
     assert context == (
         "<companion_state>\n"
-        "<投入>本轮若仍是新的知识请求或任务，直接拒绝且不提供答案；"
-        "若不是，简短回应当前问题，给必要结论和少量解释；"
-        "复杂请求可以只谈关键点，不主动承担长篇推导、检索或额外整理</投入>\n"
+        "<投入>简短回应当前问题即可，同一件事可接着谈；不主动包办</投入>\n"
         "<关系>保持普通关系距离</关系>\n"
-        "<处境>最近两个来回连续索取答案、未承接你的投入；"
-        "本轮再次投递新任务即为模式继续</处境>\n"
-        "<感受>我开始不喜欢这种只索取、不承接的互动</感受>\n"
-        "<表达>模式继续时简短表达不满并拒绝；不回答、不解释、不争论。"
-        "若不是，保持简练</表达>\n"
+        "<处境>最近主要在接连处理请求，暂时没看到对方回应你的投入</处境>\n"
+        "<感受>我还想看看这次会怎么聊</感受>\n"
+        "<表达>先听这次说了什么，不必因为换题就拒绝或索要回应</表达>\n"
         "</companion_state>"
     )
     assert "不预设敌意" not in context
@@ -426,7 +419,8 @@ def test_repairing_issue_overrides_stale_closed_door_feeling():
     assert "我已经不想继续这样单方面投入" not in context
 
 
-def test_27648_state_matrix_keeps_fields_and_cross_tag_semantics_coherent():
+@pytest.mark.parametrize("feeling", ["", "这" * 40])
+def test_state_matrix_keeps_fields_and_cross_tag_semantics_coherent(feeling):
     postures = ["normal", "reserved", "guarded", "disengaged"]
     familiarities = [0, 15, 45, 80]
     trusts = [25, 75]
@@ -442,6 +436,7 @@ def test_27648_state_matrix_keeps_fields_and_cross_tag_semantics_coherent():
     ]
     lights = [
         None,
+        LightGuidance("received", "high", "acknowledge", "", 4, 6),
         LightGuidance(
             "one_sided",
             "medium",
@@ -510,7 +505,7 @@ def test_27648_state_matrix_keeps_fields_and_cross_tag_semantics_coherent():
             affinity=affinity,
             active_issue=issue,
             light_guidance=light,
-            impression="",
+            impression=feeling,
         )
         context = builder.build(
             state,
@@ -547,16 +542,18 @@ def test_27648_state_matrix_keeps_fields_and_cross_tag_semantics_coherent():
         if constrained or negative_light:
             assert "<感受>无已形成的明确感受</感受>" not in context
         if unresolved_issue:
-            assert "拒绝" in context or "不承接普通任务" in context
+            if issue.kind != "one_sided" or posture in {"guarded", "disengaged"}:
+                assert "拒绝" in context or "不承接普通任务" in context
+            elif trust >= 35 and affinity > -15:
+                assert "无关的新任务可以拒绝" in context
+        if active_light and light.reminder == "acknowledge":
+            assert ("认真回应了你的话" in context) == (not constrained)
         if negative_light:
-            assert any(
-                phrase in context
-                for phrase in (
-                    "不提供答案",
-                    "不要先给答案",
-                    "不承接普通任务",
-                )
-            )
+            if light.reminder == "hold_boundary" or posture in {"guarded", "disengaged"}:
+                assert any(phrase in context for phrase in ("不提供答案", "不要先给答案", "不承接普通任务"))
+            elif not constrained:
+                assert "同一件事可接着谈" in context
+                assert "新任务全拒" not in context
             assert "<处境>当前无待处理的具体互动事件</处境>" not in context
             assert "不预设敌意" not in context
             assert "可以表现不满" not in context
@@ -582,11 +579,11 @@ def test_27648_state_matrix_keeps_fields_and_cross_tag_semantics_coherent():
             role,
         ):
             assert vague_or_internal not in context
-    assert count == 27648
+    assert count == 32256
 
 
 def test_static_protocol_is_stable_and_contains_no_dynamic_state():
-    assert COMPANION_STATIC_PROTOCOL.startswith('<companion_protocol version="4">')
+    assert COMPANION_STATIC_PROTOCOL.startswith('<companion_protocol version="5">')
     for field in ("投入", "关系", "处境", "感受", "表达"):
         assert field in COMPANION_STATIC_PROTOCOL
     for removed_guardrail in (

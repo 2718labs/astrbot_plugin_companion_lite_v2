@@ -32,6 +32,7 @@ def note_change(
     trust: float = 0,
     affinity: float = 0,
     familiarity: float = 0,
+    has_summary: bool = False,
 ) -> None:
     """管理页只需要变化的类型和出处，不再复制原话或私聊标识。"""
     state.last_change = {
@@ -43,4 +44,16 @@ def note_change(
         "trust": trust,
         "affinity": affinity,
         "familiarity": familiarity,
+        "has_summary": has_summary,
     }
+
+
+def note_manual_change(state: RelationshipState, action: str, previous: tuple[float, float, float]) -> None:
+    """起点和身份由管理员更改时，不把数值差归因于上一条对话。"""
+    familiarity, trust, affinity = previous
+    note_change(
+        state, state.round_sequence, action, 0,
+        familiarity=state.familiarity - familiarity,
+        trust=state.trust - trust,
+        affinity=state.affinity - affinity,
+    )

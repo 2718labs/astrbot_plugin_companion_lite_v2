@@ -121,3 +121,38 @@ def test_complete_recovery_after_independent_positive_cycles_not_just_time():
     assert state.posture == "normal" and not state.active_issue
     rendered = ContextBuilder().build(state)
     assert "明显不满" not in rendered and "还有些不满" not in rendered
+
+
+def test_positive_echo_is_short_lived_not_an_upgrade_or_a_copied_message():
+    state = RelationshipState("u")
+    positive = LightEvidence("received", "high", "不会抄进提示的原话", evidence_round=2)
+    assert apply_light_evidence(state, positive, 2)["reminder"] == "acknowledge"
+    assert pair(state) == (50, 0) and not state.impression
+    builder = ContextBuilder()
+    active = builder.build(state, next_round=3)
+    assert "认真回应了你的话" in active and "不必特意表扬" in active
+    assert "不会抄进提示的原话" not in active and "普通关系距离" in active
+    assert "认真回应了你的话" not in builder.build(state, next_round=5)
+    assert apply_light_evidence(state, positive, 4)["signal"] == "none"
+    apply_severe_evidence(state, SevereEvidence("coercion", "clear", "high"), 5)
+    apply_light_evidence(state, LightEvidence("received", "high", evidence_round=6), 6)
+    assert "认真回应了你的话" not in builder.build(state, next_round=7)
+
+
+def test_early_distance_does_not_turn_into_mockery_on_expiry():
+    state = RelationshipState("u")
+    deep(state, 6, "premature_intimacy", evidence_round=6)
+    apply_light_evidence(state, LightEvidence("none", "high"), 8)
+    next_context = ContextBuilder().build(state, next_round=9)
+    assert "距离" in next_context
+    for phrase in ("挖苦", "尖锐", "明显不耐烦"):
+        assert phrase not in next_context
+
+
+def test_unbound_positive_does_not_force_tone_or_treat_former_as_partner():
+    state = RelationshipState("u", familiarity=95, trust=90, affinity=65)
+    builder = ContextBuilder()
+    assert "自己" not in builder.build(state, relationship_role="former").split("</投入>")[0]
+    assert "普通熟人" in builder.build(state, relationship_role="former")
+    assert "有兴致" in builder.build(state)
+    assert "长篇解释很耗神" not in builder.build(state)

@@ -16,6 +16,8 @@ const samples = ["A", "B"].map(id => ({
     relationship_summary: "最近常来讨论同一个问题。", impression: "我愿意陪他多试几次",
     last_compiled_context: "<感受>我愿意陪他多试几次</感受>", last_context_injected: false, active_injection: false,
     profile_revision: id + ".1", analysis_enabled: true, rebuild_plan: {first: 37, last: 60, calls: 12, partial: true},
+    last_change: {round:60, action:"correction", evidence_round:58, affinity:4, trust:2,
+                  before:"reserved", after:"normal", has_summary:true},
 }));
 window.sent = [];
 window.AstrBotPluginPage = {
@@ -23,7 +25,10 @@ window.AstrBotPluginPage = {
         if (route.endsWith("sessions")) return {sessions: samples};
         if (route.endsWith("state")) return samples.find(s => s.user_id === data.user_id);
         if (route.endsWith("health")) return {operation_mode: "observe", capture_enabled: true};
-        return {messages: []};
+        return {messages:[
+            {role:"user",completed_round:58,content:"<b>其实都是同一份报告</b>"},
+            {role:"assistant",completed_round:58,content:"知道啦。"}
+        ]};
     },
     apiPost: async (route, data) => {
         window.sent.push([route, data]);
@@ -71,4 +76,38 @@ def test_confirmations_cannot_move_between_profiles():
         page.locator("[data-approve]").click()
         assert page.evaluate("sent[2][1].ticket") == "proposal"
         assert not errors
+        browser.close()
+
+
+def test_change_attribution_and_responsive_layout():
+    sync = pytest.importorskip("playwright.sync_api")
+    markup = (Path(__file__).parents[1] / "pages/debug/index.html").read_text(encoding="utf-8")
+    with sync.sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=BROWSER, headless=True)
+        page = browser.new_page(offline=True)
+        page.set_default_timeout(4000)
+        page.set_content(markup.replace("</head>", BRIDGE + "</head>"))
+        summary = page.locator(".change-summary")
+        summary.wait_for()
+        assert "澄清" in summary.inner_text() and "信任 +2" in summary.inner_text()
+        assert "第 58 轮" in summary.inner_text()
+        assert not summary.locator("blockquote").is_visible()
+        summary.locator("summary").click()
+        assert summary.locator("blockquote").inner_text() == "<b>其实都是同一份报告</b>"
+        assert not summary.locator("blockquote b").count()
+        page.evaluate("refresh({force:true})")
+        assert summary.locator("blockquote").is_visible()
+        page.evaluate("samples[0].last_change.evidence_round=59")
+        page.evaluate("refresh({force:true})")
+        assert not summary.locator("blockquote").count()
+        assert "第 59 轮" in summary.inner_text()
+        for width in (1280, 1024, 800, 761, 760, 390, 320):
+            page.set_viewport_size({"width": width, "height": 880})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert page.locator(".narrative-block p").first.evaluate("el => el.clientWidth") >= 165
+            page.locator("[data-view=management]").click()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.locator("[data-view=profile]").click()
+            page.wait_for_function("!loading")
+        assert page.evaluate("sent") == []
         browser.close()
