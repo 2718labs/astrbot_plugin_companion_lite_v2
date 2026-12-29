@@ -77,6 +77,7 @@ class CompanionLiteV2Plugin(Star):
         self._response_locks: dict[str, asyncio.Lock] = {}
         self._analysis_locks: dict[str, asyncio.Lock] = {}
         self._background_tasks: set[asyncio.Task] = set()
+        self._next_sweep = 0.0
         self._persona_by_user: dict[str, str] = {}
         self._bond_lock = asyncio.Lock()
         self.persona = PersonaService(self)
@@ -93,6 +94,7 @@ class CompanionLiteV2Plugin(Star):
         self.storage.attach_bound_profiles()
         if not self.plugin_config.enable_message_capture:
             return
+        self._prune_unfinished()
         recovered = 0
         for item in self.storage.list_states():
             if not item.get("enabled", True) or (self.persona.scoped and not item.get("persona_id")):
@@ -108,14 +110,14 @@ class CompanionLiteV2Plugin(Star):
                 self._save_state(state)
 
             deep_target = (state.round_sequence // 6) * 6
-            if deep_target > state.last_deep_round:
+            if deep_target > max(state.last_deep_round, state.last_attempted_deep):
                 recovered += int(self.reflection_service.enqueue(state.user_id, deep_target, "deep"))
 
             latest_even = state.round_sequence - (state.round_sequence % 2)
             if (
                 analysis_kind_for_round(latest_even) == "light"
                 and latest_even > state.last_deep_round
-                and (latest_even > state.last_analysis_round or state.last_analysis_status == "interrupted")
+                and latest_even > state.last_analysis_round
                 and state.round_sequence <= latest_even + 2
             ):
                 recovered += int(self.reflection_service.enqueue(state.user_id, latest_even, "light"))
@@ -290,6 +292,11 @@ class CompanionLiteV2Plugin(Star):
     def _save_state(self, state: RelationshipState) -> None:
         self.storage.save_state(state.user_id, state.to_dict())
 
+    def _prune_unfinished(self) -> None:
+        if time.monotonic() >= self._next_sweep:
+            self.storage.prune_unfinished(time.time() - 24 * 3600)
+            self._next_sweep = time.monotonic() + 3600
+
     async def _capture_user_message(self, event: AstrMessageEvent, user_id: str, text: str) -> bool:
         if not self._should_capture_text(text):
             return False
@@ -297,6 +304,7 @@ class CompanionLiteV2Plugin(Star):
         async with self._response_lock(user_id):
             if not self.storage.is_user_enabled(user_id):
                 return False
+            self._prune_unfinished()
             claimed = self.storage.claim_interaction(
                 key,
                 user_id,
@@ -306,10 +314,14 @@ class CompanionLiteV2Plugin(Star):
                 await self._load_state(user_id)
             return claimed
 
-    async def _run_severe_precheck(self, user_id: str, text: str) -> None:
+    async def _run_severe_precheck(self, user_id: str, text: str, interaction_key: str = "") -> None:
         async with self._response_lock(user_id):
             if not self.can_analyze(user_id):
                 return
+            if interaction_key:
+                pending = self.storage.get_pending_interaction(interaction_key)
+                if not pending or pending["user_id"] != user_id or pending["status"] != "pending":
+                    return
             state = await self._load_state(user_id)
             candidate = detect_severe_candidate(text, state)
             next_round = state.round_sequence + 1
@@ -361,6 +373,8 @@ class CompanionLiteV2Plugin(Star):
                 trace["skip_reason"] = outcome.trace.get("error") or "invalid_result"
             else:
                 decision = apply_severe_evidence(state, outcome.value, next_round)
+                if decision["applied"]:
+                    state.incident_interaction = interaction_key
                 trace["code_decision"] = decision
             state.last_precheck_trace = trace
             self._save_state(state)
@@ -403,7 +417,7 @@ class CompanionLiteV2Plugin(Star):
                 self.persona.remember(user_id, persona_resolution)
                 if self.plugin_config.active:
                     await self.reflection_service.ensure_latest_before_context(user_id)
-                await self._run_severe_precheck(user_id, text)
+                await self._run_severe_precheck(user_id, text, self._interaction_key(event, user_id))
         elif not self.storage.has_state(user_id):
             return
 
@@ -440,7 +454,7 @@ class CompanionLiteV2Plugin(Star):
             if capture and self.plugin_config.active:
                 if self.silence_bridge.managed and self.silence_bridge.should_inject_silence(state):
                     self.silence_bridge.append_prompt(event, req, state)
-                if self.silence_bridge.consume_recovery(state, event, req):
+                if self.silence_bridge.managed and self.silence_bridge.consume_recovery(state, event, req):
                     self._save_state(state)
 
     @filter.on_llm_response(priority=10)
@@ -455,8 +469,6 @@ class CompanionLiteV2Plugin(Star):
         ):
             return
         raw_assistant_text = str(getattr(resp, "completion_text", "") or "").strip()
-        if not raw_assistant_text:
-            return
         clean_assistant_text = self.silence_bridge.IGNORE_TAG_RE.sub("", raw_assistant_text).strip()
         assistant_text = self._truncate_captured_text(clean_assistant_text)
         umo = self._user_identity(event)
@@ -469,22 +481,29 @@ class CompanionLiteV2Plugin(Star):
         user_id = pending["user_id"]
         if self.storage.profile_owner(user_id)[0] != umo:
             return
+        if not raw_assistant_text:
+            self.storage.fail_interaction(key, user_id)
+            return
         async with self._response_lock(user_id):
             if not self.storage.is_user_enabled(user_id):
                 return
             state = await self._load_state(user_id)
             next_round = state.round_sequence + 1
-            if not self.storage.complete_interaction(
-                key,
-                user_id,
-                assistant_text,
-                completed_round=next_round,
-            ):
-                return
             state.round_sequence = next_round
+            # 同时发来的消息可能反序完成。预检只确定临时轮次，在这里对齐真实消息。
+            if state.incident_interaction == key:
+                state.last_incident_round = next_round
+                state.incident_interaction = ""
+                if state.active_issue:
+                    state.active_issue.evidence_round = next_round
+                    state.active_issue.phase_started_round = next_round
+                state.last_change.update({"round": next_round, "evidence_round": next_round})
             if self.silence_bridge.managed:
                 event_info = self.silence_bridge.extract_ignore_event(raw_assistant_text)
-                if event_info is not None and self.silence_bridge.resolve_polite_silence() is not None:
+                if (
+                    event_info is not None and self.silence_bridge.resolve_polite_silence() is self.silence_bridge.instance
+                    and event_info["target_id"] == self._event_value(event, "get_sender_id").replace('"', "'")
+                ):
                     event_info["duration_minutes"] = self.silence_bridge.clamp_duration(
                         event_info["duration_minutes"]
                     )
@@ -492,19 +511,16 @@ class CompanionLiteV2Plugin(Star):
                     event_info["created_at"] = time.time()
                     state.last_silence_event = event_info
                     state.silence_count += 1
-                    logger.info(
-                        "[CLV2] 已记录拒答事件 target=%s minutes=%s",
-                        event_info["target_id"],
-                        event_info["duration_minutes"],
-                    )
-            self._save_state(state)
+                    logger.info("[CLV2] 已记录本轮沉默请求（未确认执行）")
+            if not self.storage.complete_interaction(
+                key, user_id, assistant_text, completed_round=next_round, state=state.to_dict()
+            ):
+                return
             self.storage.trim_completed_rounds(user_id, self.plugin_config.max_buffer_rounds)
 
-        deep_target = (next_round // 6) * 6
-        if deep_target > state.last_deep_round:
-            self.reflection_service.enqueue(user_id, deep_target, "deep")
-        elif analysis_kind_for_round(next_round) == "light":
-            self.reflection_service.enqueue(user_id, next_round, "light")
+        kind = analysis_kind_for_round(next_round)
+        if kind:
+            self.reflection_service.enqueue(user_id, next_round, kind)
 
     @filter.command("clv2_status")
     @filter.permission_type(PermissionType.ADMIN)

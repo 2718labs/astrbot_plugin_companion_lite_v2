@@ -5,6 +5,8 @@ import math
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from .timeline import note_change, valid_reference, can_repair
+
 """情感陪伴的数据模型层：关系状态 dataclass、证据应用状态机与文本清洗工具。
 
 所有可变状态由 RelationshipState 承载；apply_* 系列是"证据 → 状态推进"的唯一
@@ -26,6 +28,8 @@ RELATION_SIGNALS = (
     *ISSUE_KINDS,
     "premature_intimacy",
     "repair",
+    "received",
+    "correction",
 )
 LIGHT_CONFIDENCES = ("low", "medium", "high")
 LIGHT_REMINDERS = (
@@ -35,6 +39,7 @@ LIGHT_REMINDERS = (
     "keep_distance",
     "hold_boundary",
     "soften_for_repair",
+    "acknowledge",
 )
 LIGHT_SIGNAL_DISPOSITIONS = (
     "not_applicable",
@@ -91,6 +96,12 @@ class ActiveIssue:
     phase: str
     summary: str = ""
     phase_started_round: int = 0
+    evidence_round: int = 0
+    # 只有可更正、尚未被其他事件覆盖的判断才保留撤销依据。损失用实际扣除量，不用请求量。
+    prior_posture: str = ""
+    prior_impression: str = ""
+    trust_loss: float = 0
+    affinity_loss: float = 0
 
     """当前关系中未解决的具体问题：kind 为争议类型，phase 为推进阶段（noticed→expressed→repairing）。"""
 
@@ -100,6 +111,15 @@ class ActiveIssue:
         self.phase = self.phase if self.phase in ISSUE_PHASES else "noticed"
         self.summary = clean_analysis_text(self.summary, 80)
         self.phase_started_round = max(0, _int(self.phase_started_round))
+        self.evidence_round = max(0, _int(self.evidence_round)) or self.phase_started_round
+        self.prior_posture = self.prior_posture if self.prior_posture in POSTURES else ""
+        self.prior_impression = clean_impression(self.prior_impression)
+        self.trust_loss = _clamp(_float(self.trust_loss), 0.0, 10.0)
+        self.affinity_loss = _clamp(_float(self.affinity_loss), 0.0, 10.0)
+
+    def discard_refund(self) -> None:
+        """手动设置起点后，撤判不能再给新起点补旧分。"""
+        self.trust_loss = self.affinity_loss = 0
 
     @classmethod
     def from_dict(cls, raw: Any) -> ActiveIssue | None:
@@ -111,6 +131,11 @@ class ActiveIssue:
             phase=str(raw.get("phase") or "noticed"),
             summary=str(raw.get("summary") or ""),
             phase_started_round=_int(raw.get("phase_started_round")),
+            evidence_round=_int(raw.get("evidence_round")),
+            prior_posture=str(raw.get("prior_posture") or ""),
+            prior_impression=str(raw.get("prior_impression") or ""),
+            trust_loss=_float(raw.get("trust_loss")),
+            affinity_loss=_float(raw.get("affinity_loss")),
         )
 
 
@@ -211,7 +236,8 @@ class LightEvidence:
     confidence: str = "low"
     evidence: str = ""
 
-    """轻量信号证据（不可变）：apply_light_evidence 的一次性裁决输入。"""
+    evidence_round: int = 0
+    issue_round: int = 0
 
 
 @dataclass(frozen=True)
@@ -228,7 +254,8 @@ class DeepEvidence:
     impression_operation: str = "keep"
     impression: str = ""
 
-    """深度分析证据（不可变）：模型对一轮对话的完整裁决结果，apply_deep_evidence 据此推进状态。"""
+    evidence_round: int = 0
+    issue_round: int = 0
 
 
 @dataclass
@@ -264,6 +291,12 @@ class RelationshipState:
     last_context_at: float = 0.0
     last_silence_event: dict[str, Any] | None = None
     silence_count: int = 0
+    last_incident_round: int = 0
+    incident_interaction: str = ""
+    last_repair_round: int = 0
+    recovery_streak: int = 0
+    last_change: dict[str, Any] = field(default_factory=dict)
+    last_attempted_deep: int = 0
 
     """单个用户的全部关系状态：数值三轴（familiarity/trust/affinity）+ 姿态 + 进行中的问题 + 最近一次分析记录。"""
 
@@ -314,6 +347,12 @@ class RelationshipState:
         self.last_context_at = max(0.0, _float(self.last_context_at))
         self.last_silence_event = _normalize_silence_event(self.last_silence_event)
         self.silence_count = max(0, _int(self.silence_count))
+        self.last_incident_round = max(0, _int(self.last_incident_round))
+        self.incident_interaction = str(self.incident_interaction or "")[:120]
+        self.last_repair_round = max(0, _int(self.last_repair_round))
+        self.recovery_streak = max(0, min(2, _int(self.recovery_streak)))
+        self.last_change = bounded_trace(self.last_change, limit=800)
+        self.last_attempted_deep = max(0, _int(self.last_attempted_deep))
 
     def to_dict(self) -> dict[str, Any]:
         """导出为可 JSON 序列化的普通字典（嵌套 dataclass 一并递归转换）。"""
@@ -355,6 +394,12 @@ class RelationshipState:
             last_context_at=_float(value.get("last_context_at")),
             last_silence_event=value.get("last_silence_event"),
             silence_count=_int(value.get("silence_count")),
+            last_incident_round=_int(value.get("last_incident_round")),
+            incident_interaction=str(value.get("incident_interaction") or ""),
+            last_repair_round=_int(value.get("last_repair_round")),
+            recovery_streak=_int(value.get("recovery_streak")),
+            last_change=value.get("last_change") or {},
+            last_attempted_deep=_int(value.get("last_attempted_deep")),
         )
 
     def remember_light_analysis(self, record: LightAnalysisRecord) -> None:
@@ -497,48 +542,50 @@ def apply_light_evidence(
     *,
     is_bonded: bool = False,
 ) -> dict[str, Any]:
-    """应用轻量证据并就地推进 state：premature_intimacy 在已绑定/高熟悉度下豁免，不可靠信号清空指引，repair 走修复状态机；返回本次裁决结果字典。"""
+    """轻提醒不加分。修复只有在引用同一问题的独立新行为时才能推进。"""
     source_round = max(0, _int(source_round))
     prior = state.light_guidance
-    # 已绑定或关系不处于早期时，过早亲密不算风险，直接豁免
-    if evidence.signal == "premature_intimacy" and (is_bonded or state.familiarity >= 35):
-        state.light_guidance = None
-        return {
-            "signal": "none",
-            "reminder": "none",
-            "reason": ("bonded_intimacy_exempt" if is_bonded else "relationship_not_early"),
-        }
-    if evidence.signal == "none" or evidence.confidence == "low":
-        state.light_guidance = None
-        return {
-            "signal": "none",
-            "reminder": "none",
-            "reason": "no_reliable_signal",
-        }
+    observed = evidence.evidence_round
+    signal = evidence.signal
 
-    if evidence.signal == "repair":
+    def skip(reason: str) -> dict[str, Any]:
+        return {"signal": "none", "reminder": "none", "reason": reason,
+                "repair_started": False, "issue_cleared": False}
+
+    if source_round <= state.last_deep_round or source_round < state.last_incident_round:
+        return skip("older_than_state")
+    if prior and prior.source_round >= source_round:
+        return skip("already_observed")
+    if signal not in RELATION_SIGNALS or signal == "correction" or evidence.confidence not in {"medium", "high"}:
+        return skip("no_reliable_signal")
+    if signal == "none":
+        state.light_guidance = None
+        return skip("no_reliable_signal")
+    if signal == "premature_intimacy" and (is_bonded or state.familiarity >= 35):
+        state.light_guidance = None
+        return skip("bonded_intimacy_exempt" if is_bonded else "relationship_not_early")
+    if signal == "repair":
         if not state.active_issue:
-            state.light_guidance = None
-            return {
-                "signal": "none",
-                "reminder": "none",
-                "reason": "no_active_issue",
-            }
+            return skip("no_active_issue")
+        if not can_repair(state, evidence, source_round):
+            return skip("missing_or_reused_repair")
+        before = state.posture
         transition = _advance_repair_state(state, source_round)
+        state.last_repair_round = observed
         state.light_guidance = LightGuidance(
-            signal=evidence.signal,
-            confidence=evidence.confidence,
-            reminder="soften_for_repair",
-            evidence=evidence.evidence,
-            source_round=source_round,
-            expires_after_round=source_round + 2,
+            signal, evidence.confidence, "soften_for_repair", evidence.evidence, source_round, source_round + 2
         )
-        return {
-            "signal": evidence.signal,
-            "reminder": "soften_for_repair",
-            "repeated": False,
-            **transition,
-        }
+        action = "repaired" if transition["issue_cleared"] else "repair"
+        note_change(state, source_round, action, observed, before=before)
+        return {"signal": signal, "reminder": "soften_for_repair", "evidence_round": observed, **transition}
+    if state.active_issue:
+        return skip("active_issue_has_priority")
+    if observed and not valid_reference(observed, source_round - 2, source_round):
+        return skip("observation_not_new")
+    if signal == "received" and (
+        not observed or state.posture != "normal" or state.affinity < 0 or state.trust < 35
+    ):
+        return skip("not_ready_or_missing_reference")
 
     repeated_one_sided = bool(
         evidence.signal == "one_sided"
@@ -552,6 +599,8 @@ def apply_light_evidence(
         reminder = "express_preference" if repeated_one_sided else "notice_pattern"
     elif evidence.signal == "premature_intimacy":
         reminder = "keep_distance"
+    elif evidence.signal == "received":
+        reminder = "acknowledge"
     else:
         reminder = "hold_boundary"
 
@@ -563,8 +612,10 @@ def apply_light_evidence(
         source_round=source_round,
         expires_after_round=source_round + 2,
     )
+    note_change(state, source_round, "light_" + signal, observed)
     return {
         "signal": evidence.signal,
+        "evidence_round": observed,
         "reminder": reminder,
         "repeated": repeated_one_sided,
     }
@@ -584,20 +635,21 @@ def apply_severe_evidence(
             "posture_after": before,
         }
 
-    # guarded 姿态下同一信号再次出现视为屡教不改，直接升级为 disengaged
-    repeated = bool(state.active_issue and state.active_issue.kind == evidence.signal and state.posture == "guarded")
-    disengage = evidence.severity == "extreme" or repeated
+    if evidence.severity not in {"clear", "extreme"} or target_round <= max(state.last_incident_round, state.last_deep_round):
+        return {"applied": False, "reason": "invalid_or_already_counted", "posture_before": before, "posture_after": before}
+    repeated = bool(state.active_issue and state.active_issue.kind == evidence.signal and before in {"guarded", "disengaged"})
+    disengage = evidence.severity == "extreme" or repeated or before == "disengaged"
     state.posture = "disengaged" if disengage else "guarded"
     phase = "expressed" if evidence.signal == "boundary_violation" else "noticed"
-    state.active_issue = ActiveIssue(
-        kind=evidence.signal,
-        phase=phase,
-        summary=evidence.evidence,
-        phase_started_round=max(0, _int(target_round)),
-    )
+    state.active_issue = ActiveIssue(evidence.signal, phase, evidence.evidence, target_round)
+    state.last_incident_round = target_round
+    state.recovery_streak = 0
     delta = -10.0 if disengage else -4.0
-    state.trust = _clamp(state.trust + delta, 0.0, 100.0)
-    state.affinity = _clamp(state.affinity + delta, -100.0, 100.0)
+    trust, affinity = state.trust, state.affinity
+    state.trust = _clamp(trust + delta, 0.0, 100.0)
+    state.affinity = _clamp(affinity + delta, -100.0, 100.0)
+    note_change(state, target_round, evidence.signal, target_round, before=before,
+                trust=state.trust - trust, affinity=state.affinity - affinity)
     state.impression = fallback_impression(state, evidence.signal)
     state.light_guidance = LightGuidance(
         signal=evidence.signal,
@@ -613,8 +665,8 @@ def apply_severe_evidence(
         "severity": evidence.severity,
         "posture_before": before,
         "posture_after": state.posture,
-        "trust_delta": delta,
-        "affinity_delta": delta,
+        "trust_delta": state.trust - trust,
+        "affinity_delta": state.affinity - affinity,
     }
 
 
@@ -625,172 +677,183 @@ def apply_deep_evidence(
     *,
     is_bonded: bool = False,
 ) -> dict[str, Any]:
-    """应用深度分析证据：校验/规约 pattern 后推进姿态、问题与数值三轴，并落印象与轻量指引；返回本次全部变化及拒绝原因。"""
-    target_round = max(state.last_deep_round, _int(target_round))
-    before_posture = state.posture
-    before_issue = state.active_issue.kind if state.active_issue else None
-    submitted_pattern = evidence.pattern
-    pattern = evidence.pattern if evidence.pattern in RELATION_SIGNALS else "none"
-    pattern_rejected = evidence.pattern not in RELATION_SIGNALS
-    if evidence.confidence == "low":
-        pattern_rejected = pattern != "none"
-        pattern = "none"
-    premature_dismissed = ""
-    repair_transition: dict[str, Any] = {}
-    if pattern == "premature_intimacy" and (is_bonded or state.familiarity >= 35):
-        premature_dismissed = "bonded_intimacy_exempt" if is_bonded else "relationship_not_early"
-        pattern_rejected = True
-        pattern = "none"
+    """先验证时序和证据，再一次性应用变化。拒绝的证据只留诊断，不留评分或感受。"""
+    target = max(0, _int(target_round))
+    source = evidence.evidence_round
+    previous_deep = state.last_deep_round
+    issue = state.active_issue
+    before = state.posture
+    previous_impression = state.impression
+    old_fallback = previous_impression in {fallback_impression(state), _cleared_repair_impression(state)}
+    trust, affinity, familiarity = state.trust, state.affinity, state.familiarity
+    pattern = evidence.pattern
+    summary = clean_analysis_text(evidence.relationship_summary, 80)
+    decision = {
+        "submitted_pattern": pattern,
+        "evidence_round": source,
+        "posture_before": before,
+        "issue_before": issue.kind if issue else None,
+        "light_disposition": evidence.light_disposition,
+    }
 
-    expression_ignored = evidence.agent_expression == "present" and evidence.user_response_to_expression in {"ignored", "pressed"}
-    # 模型证据不足时降级处理：表达被无视/越界缺佐证一律按单方面投入(one_sided)处理，repair 必须被承认才可信
-    if pattern == "ignored_expression" and not expression_ignored:
-        pattern = "one_sided"
-    if pattern == "boundary_violation" and not (
-        expression_ignored or (state.active_issue and state.active_issue.phase in {"expressed", "repairing"})
+    def finish(reason: str = "", impression_source: str = "kept") -> dict[str, Any]:
+        return {
+            **decision,
+            "pattern": "none" if reason else pattern,
+            "pattern_rejected": bool(reason and pattern != "none"),
+            "reason": reason,
+            "posture_after": state.posture,
+            "issue_after": state.active_issue.kind if state.active_issue else None,
+            "familiarity_delta": state.familiarity - familiarity,
+            "trust_delta": state.trust - trust,
+            "affinity_delta": state.affinity - affinity,
+            "impression_source": "ignored_rejected_pattern" if reason and pattern != "none" else impression_source,
+            "premature_intimacy_skip_reason": reason if pattern == "premature_intimacy" else "",
+        }
+
+    if target <= previous_deep:
+        return finish("already_settled")
+    state.last_deep_round = target
+    if state.last_incident_round > target or (issue and issue.phase_started_round > target):
+        return finish("older_than_state")
+    if pattern not in RELATION_SIGNALS or pattern == "received" or evidence.confidence not in {"medium", "high"}:
+        return finish("not_confirmed")
+    if source and not valid_reference(source, max(previous_deep, target - 6), target):
+        return finish("outside_observation")
+    if state.last_incident_round == target or (source and source <= state.last_incident_round):
+        return finish("incident_already_counted")
+    if not source and state.last_incident_round > previous_deep:
+        return finish("missing_new_reference")
+    if pattern in {"ignored_expression", "boundary_violation"} and not (
+        evidence.agent_expression == "present" and evidence.user_response_to_expression in {"ignored", "pressed"}
     ):
-        pattern = "one_sided"
-    if pattern == "repair" and evidence.user_response_to_expression != "acknowledged":
-        pattern_rejected = True
-        pattern = "none"
+        return finish("expression_not_established")
+    if pattern == "premature_intimacy":
+        if is_bonded or state.familiarity >= 35:
+            return finish("bonded_intimacy_exempt" if is_bonded else "relationship_not_early")
+        if state.last_premature_intimacy_window == (target - 1) // 6:
+            return finish("window_already_applied")
+    if pattern == "repair" and (
+        evidence.user_response_to_expression != "acknowledged" or not can_repair(state, evidence, target)
+    ):
+        return finish("missing_or_reused_repair")
+    if pattern == "correction" and not (
+        issue and issue.kind in {"one_sided", "ignored_expression"}
+        and issue.prior_posture and issue.phase != "repairing"
+        and issue.evidence_round == evidence.issue_round
+        and valid_reference(source, issue.phase_started_round, target)
+        and summary and evidence.confidence == "high"
+    ):
+        return finish("correction_not_supported")
+    if issue and pattern in ISSUE_KINDS + ("premature_intimacy",):
+        if not source:
+            # 老协议没有出处，不能把同一类行为再算一次。
+            if pattern == issue.kind:
+                return finish("missing_new_reference")
+        if _severity(pattern) < _severity(issue.kind):
+            return finish("stronger_issue_active")
+        if pattern == "one_sided" and issue.kind == pattern and issue.phase != "repairing":
+            return finish("already_noticed")
+    if pattern == "none" and issue:
+        # 证据没有确认新问题，也没有推翻旧问题。不能用无关的评语改掉既有边界。
+        if evidence.light_disposition == "dismiss":
+            state.light_guidance = None
+        state.familiarity = min(100.0, familiarity + FAMILIARITY_DELTAS.get(evidence.familiarity_change, 0))
+        return finish("active_issue_unchanged")
 
     familiarity_delta = FAMILIARITY_DELTAS.get(evidence.familiarity_change, 0.0)
     trust_delta = RELATION_DELTAS.get(evidence.trust_change, 0.0)
     affinity_delta = RELATION_DELTAS.get(evidence.affinity_change, 0.0)
-    if premature_dismissed:
-        trust_delta = 0.0
-        affinity_delta = 0.0
-    issue_summary = clean_analysis_text(evidence.relationship_summary, 80)
-
-    if pattern == "one_sided":
-        familiarity_delta = 2.0
-        trust_delta = -2.0
-        affinity_delta = -4.0
-        _set_issue(state, "one_sided", "noticed", issue_summary, target_round)
-        state.posture = _at_least(state.posture, "reserved")
-    elif pattern == "premature_intimacy":
-        window = max(0, (target_round - 1) // 6)
+    state.light_guidance = None
+    action = pattern
+    if pattern == "correction" and issue:
+        # 不回滚整份快照：只移除这一事件实际造成的损失，不撤销相识经历或覆盖人工起点。
+        familiarity_delta = 0.0
+        trust_delta, affinity_delta = issue.trust_loss, issue.affinity_loss
+        state.posture = issue.prior_posture
+        state.active_issue = None
+        state.impression = issue.prior_impression
+    elif pattern == "repair":
+        transition = _advance_repair_state(state, target, summary=summary)
+        decision.update(transition)
+        state.last_repair_round = source
+        action = "repaired" if transition["issue_cleared"] else "repair"
+        trust_delta = _clamp(trust_delta, 0, 2)
+        affinity_delta = _clamp(affinity_delta, 0, 2)
+    elif pattern in ISSUE_KINDS:
         familiarity_delta = min(familiarity_delta, 2.0)
-        trust_delta = 0.0
-        # 同一六轮窗口内只记一次 premature_intimacy，重复出现视为已处理，不再重复扣分
-        if state.last_premature_intimacy_window == window:
-            familiarity_delta = 0.0
-            affinity_delta = 0.0
-            premature_dismissed = "window_already_applied"
-            pattern_rejected = True
-            pattern = "none"
+        if pattern == "one_sided":
+            familiarity_delta, trust_delta, affinity_delta = 2.0, -2.0, -4.0
+            state.posture = _at_least(before, "reserved")
         else:
-            affinity_delta = -2.0
-            state.last_premature_intimacy_window = window
-    elif pattern == "ignored_expression":
-        familiarity_delta = min(familiarity_delta, 2.0)
-        trust_delta = min(trust_delta, -4.0)
-        affinity_delta = min(affinity_delta, -4.0)
-        _set_issue(
-            state,
-            "ignored_expression",
-            "expressed",
-            issue_summary,
-            target_round,
-        )
-        state.posture = _at_least(state.posture, "guarded")
-    elif pattern == "boundary_violation":
-        familiarity_delta = min(familiarity_delta, 2.0)
-        trust_delta = min(trust_delta, -4.0)
-        affinity_delta = min(affinity_delta, -4.0)
-        repeated = state.posture == "guarded"
-        _set_issue(
-            state,
-            "boundary_violation",
-            "expressed",
-            issue_summary,
-            target_round,
-        )
-        state.posture = "disengaged" if repeated else "guarded"
-    elif pattern in SEVERE_ISSUES:
-        familiarity_delta = min(familiarity_delta, 2.0)
-        trust_delta = min(trust_delta, -4.0)
-        affinity_delta = min(affinity_delta, -4.0)
-        # 严重问题若数值强跌或已处于 guarded，直接断然脱离
-        disengage = (
-            evidence.trust_change == "strong_down" or evidence.affinity_change == "strong_down" or state.posture == "guarded"
-        )
-        _set_issue(state, pattern, "noticed", issue_summary, target_round)
-        state.posture = "disengaged" if disengage else "guarded"
-    elif pattern == "repair" and state.active_issue:
-        repair_transition = _advance_repair_state(state, target_round, summary=issue_summary)
-        trust_delta = max(0.0, min(2.0, trust_delta))
-        affinity_delta = max(0.0, min(2.0, affinity_delta))
-    elif state.active_issue:
-        trust_delta = min(0.0, trust_delta)
-        affinity_delta = min(0.0, affinity_delta)
+            trust_delta = min(trust_delta, -4)
+            affinity_delta = min(affinity_delta, -4)
+            repeated = issue and issue.kind == pattern and before == "guarded"
+            extreme = pattern in SEVERE_ISSUES and min(trust_delta, affinity_delta) <= -10
+            disengage = extreme or (repeated and pattern != "ignored_expression")
+            state.posture = _at_least(before, "disengaged" if disengage else "guarded")
+        phase = "expressed" if pattern in {"ignored_expression", "boundary_violation"} else "noticed"
+        state.active_issue = ActiveIssue(pattern, phase, summary, target, source or target)
+        state.last_incident_round = source or target
+    elif pattern == "premature_intimacy":
+        familiarity_delta = min(familiarity_delta, 2)
+        trust_delta, affinity_delta = 0, -2
+        state.last_premature_intimacy_window = (target - 1) // 6
+        state.light_guidance = LightGuidance(pattern, evidence.confidence, "keep_distance", summary, target, target + 2)
+    elif evidence.light_disposition == "dismiss":
+        # 驳回临时观察不等于给对方加分，更不能把被驳回的负面影响从三维绕回来。
+        trust_delta = max(0, trust_delta)
+        affinity_delta = max(0, affinity_delta)
+        action = "dismiss"
 
-    if state.active_issue and state.active_issue.phase != "repairing":
-        trust_delta = min(0.0, trust_delta)
-        affinity_delta = min(0.0, affinity_delta)
+    state.familiarity = _clamp(familiarity + familiarity_delta, 0.0, 100.0)
+    state.trust = _clamp(trust + trust_delta, 0.0, 100.0)
+    state.affinity = _clamp(affinity + affinity_delta, -100.0, 100.0)
+    if state.active_issue and not issue and pattern in {"one_sided", "ignored_expression"}:
+        state.active_issue.prior_posture = before
+        state.active_issue.prior_impression = previous_impression
+        state.active_issue.trust_loss = trust - state.trust
+        state.active_issue.affinity_loss = affinity - state.affinity
 
-    state.familiarity = _clamp(state.familiarity + familiarity_delta, 0.0, 100.0)
-    state.trust = _clamp(state.trust + trust_delta, 0.0, 100.0)
-    state.affinity = _clamp(state.affinity + affinity_delta, -100.0, 100.0)
-    if evidence.relationship_summary:
-        state.relationship_summary = clean_analysis_text(evidence.relationship_summary, 80)
-    impression_source = "ignored_rejected_pattern" if pattern_rejected else "kept"
-    if not pattern_rejected:
-        if evidence.impression_operation == "clear" and evidence.confidence != "low":
-            state.impression = ""
-            impression_source = "cleared"
-        elif (
-            evidence.impression_operation == "revise"
-            and evidence.impression
-            and evidence.confidence != "low"
-        ):
-            state.impression = clean_impression(evidence.impression, 60)
-            impression_source = "model"
+    if summary:
+        state.relationship_summary = summary
+    # 彻底修复后最多还剩 reserved。两次独立的正向周期才能解除这一层保留。
+    if (
+        not state.active_issue and state.posture == "reserved" and pattern == "none"
+        and min(trust_delta, affinity_delta) >= 0 and max(trust_delta, affinity_delta) > 0
+        and source > state.last_repair_round and source > previous_deep
+    ):
+        state.recovery_streak += 1
+        if state.recovery_streak >= 2:
+            state.posture, state.recovery_streak, action = "normal", 0, "recovered"
+    else:
+        state.recovery_streak = 0
 
-    attitude_changed = pattern in {
-        "one_sided",
-        "premature_intimacy",
-        "ignored_expression",
-        "boundary_violation",
-        "degradation",
-        "coercion",
-    }
-    # 态度变化且模型未给出印象时用规则兜底，保证第一人称文案与姿态同步
-    if attitude_changed and impression_source != "model":
+    impression_source = "kept"
+    if pattern in {"repair", "correction"}:
+        impression_source = action
+    elif evidence.impression_operation == "revise" and clean_impression(evidence.impression):
+        state.impression = clean_impression(evidence.impression)
+        impression_source = "model"
+    elif pattern in ISSUE_KINDS or pattern == "premature_intimacy":
         state.impression = fallback_impression(state, pattern)
         impression_source = "fallback"
-    elif not state.impression:
-        fallback = fallback_impression(state, pattern)
-        if fallback:
-            state.impression = fallback
-            impression_source = "fallback"
-    state.last_deep_round = target_round
-    if pattern == "premature_intimacy" and not premature_dismissed:
-        state.light_guidance = LightGuidance(
-            signal=pattern,
-            confidence=evidence.confidence,
-            reminder="keep_distance",
-            evidence=issue_summary,
-            source_round=target_round,
-            expires_after_round=target_round + 2,
-        )
-    else:
-        state.light_guidance = None
-    return {
-        "pattern": pattern,
-        "submitted_pattern": submitted_pattern,
-        "pattern_rejected": pattern_rejected,
-        "posture_before": before_posture,
-        "posture_after": state.posture,
-        "issue_before": before_issue,
-        "issue_after": (state.active_issue.kind if state.active_issue else None),
-        "familiarity_delta": familiarity_delta,
-        "trust_delta": trust_delta,
-        "affinity_delta": affinity_delta,
-        "impression_source": impression_source,
-        "premature_intimacy_skip_reason": premature_dismissed,
-        **repair_transition,
-    }
+    elif old_fallback or not state.impression or evidence.impression_operation == "clear":
+        state.impression = fallback_impression(state)
+        impression_source = "fallback" if state.impression else "cleared"
+
+    result = finish(impression_source=impression_source)
+    if action != "none" or (state.trust, state.affinity, state.familiarity, state.impression) != (
+        trust, affinity, familiarity, previous_impression
+    ):
+        note_change(state, target, "evolution" if action == "none" else action, source,
+                    before=before, trust=state.trust - trust, affinity=state.affinity - affinity,
+                    familiarity=state.familiarity - familiarity)
+    return result
+
+
+def _severity(kind: str) -> int:
+    return {"premature_intimacy": 0, "one_sided": 1, "ignored_expression": 2}.get(kind, 3)
 
 
 def clean_analysis_text(value: Any, limit: int) -> str:
@@ -857,24 +920,6 @@ def bounded_trace(value: Any, limit: int = 4000) -> dict[str, Any]:
     except json.JSONDecodeError:
         return {}
     return restored if isinstance(restored, dict) else {}
-
-
-def _set_issue(
-    state: RelationshipState,
-    kind: str,
-    phase: str,
-    summary: str,
-    target_round: int,
-) -> None:
-    """写入/替换 active_issue：kind 与 phase 未变时保留原 phase_started_round，否则重开计时。"""
-    previous = state.active_issue
-    started = previous.phase_started_round if previous and previous.kind == kind and previous.phase == phase else target_round
-    state.active_issue = ActiveIssue(
-        kind=kind,
-        phase=phase,
-        summary=summary,
-        phase_started_round=started,
-    )
 
 
 def _advance_repair_state(

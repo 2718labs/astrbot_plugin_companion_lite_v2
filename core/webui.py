@@ -284,6 +284,8 @@ class WebUIController:
             if self.plugin.persona.scoped and not self.plugin.storage.profile_owner(user_id)[1]:
                 return {"ok": False, "error": "analysis_unavailable"}
             state = await self.plugin._load_state(user_id)
+            if state.active_issue:
+                state.active_issue.discard_refund()
             state.familiarity, state.trust, state.affinity = RELATIONSHIP_PRESETS[preset]
             self.plugin._save_state(state)
         return {"ok": True, "user_id": user_id, "preset": preset}
@@ -303,7 +305,7 @@ class WebUIController:
             return web_mod.json_response(
                 {"ok": False, "user_id": user_id, "error": "no_completed_deep_cycle"}
             )
-        ok = await self.plugin.reflection_service.perform(user_id, target_round, "deep")
+        ok = await self.plugin.reflection_service.perform(user_id, target_round, "deep", manual=True)
         return web_mod.json_response({"ok": ok, "user_id": user_id, "target_round": target_round})
 
     async def api_rebuild(self):

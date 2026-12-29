@@ -155,6 +155,7 @@ def test_should_inject_silence_disengaged_always():
 
 def test_should_inject_silence_hold_boundary_guidance():
     state = _state(
+        round_sequence=1,
         light_guidance=LightGuidance(
             signal="boundary_violation",
             confidence="high",
@@ -397,7 +398,7 @@ def _payload(result):
 
 
 def test_silence_status_line():
-    assert SilenceBridgeController.silence_status_line(_state()) == "拒答: 0 次"
+    assert SilenceBridgeController.silence_status_line(_state()) == "沉默请求: 0 次（不代表已执行）"
     state = _state(
         last_silence_event={
             "target_id": "123",
@@ -409,7 +410,7 @@ def test_silence_status_line():
     )
     assert (
         SilenceBridgeController.silence_status_line(state)
-        == "拒答: 2 次 · 最近一次沉默 30 分钟（第 6 轮）"
+        == "沉默请求: 2 次（不代表已执行） · 最近一次请求沉默 30 分钟（第 6 轮）"
     )
 
 
@@ -417,13 +418,16 @@ def test_health_contains_silence_bridge():
     context, instance = _silence_context(30)
     plugin = _plugin(context, V2Config(operation_mode="active", bridge_polite_silence=True))
     plugin._initialized = True
-    plugin.silence_bridge.managed = True
+    asyncio.run(plugin.silence_bridge.sync())
+    assert plugin.silence_bridge.instance is instance
     plugin._background_tasks = set()
     result = asyncio.run(plugin.webui.api_health())
     assert _payload(result)["silence_bridge"] == {
         "enabled": True,
         "active": True,
         "managed": True,
+        "manual_override": False,
+        "capture_enabled": True,
         "plugin_installed": True,
     }
 
@@ -472,3 +476,31 @@ def test_silence_bridge_api_missing_raw_config(monkeypatch):
     result = asyncio.run(plugin.webui.api_silence_bridge())
 
     assert _payload(result) == {"error": "config_unavailable"}
+
+
+def test_bridge_respects_expired_guidance_and_capture_switch():
+    reminder = LightGuidance("boundary_violation", "high", "hold_boundary", "", 2, 4)
+    assert not SilenceBridgeController.should_inject_silence(_state(light_guidance=reminder, round_sequence=4))
+    context, instance = _silence_context()
+    plugin = _plugin(context, V2Config(operation_mode="active", bridge_polite_silence=True, enable_message_capture=False))
+    asyncio.run(plugin.silence_bridge.sync())
+    assert not plugin.silence_bridge.managed
+    assert instance.config["trigger_percent_private"] == -1
+
+
+def test_reloaded_bridge_switches_owner_without_overriding_manual_edit():
+    context, previous = _silence_context()
+    plugin = _plugin(context, V2Config(operation_mode="active", bridge_polite_silence=True))
+    bridge = plugin.silence_bridge
+    asyncio.run(bridge.sync())
+    replacement, current = _silence_context(30, 23)
+    plugin.context = replacement
+    assert not bridge.payload()["managed"]
+    asyncio.run(bridge.sync())
+    assert previous.config["trigger_percent_private"] == -1
+    assert current.config["trigger_percent_private"] == 0
+    current.config["trigger_percent_private"] = 8
+    asyncio.run(bridge.sync())
+    asyncio.run(bridge.sync())
+    assert not bridge.managed and bridge.payload()["manual_override"]
+    assert current.config["trigger_percent_private"] == 8

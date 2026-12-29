@@ -34,6 +34,7 @@ def _messages():
 def _deep_json(**overrides):
     data = {
         "pattern": "one_sided",
+        "evidence_round": 1,
         "confidence": "high",
         "light_disposition": "confirm",
         "agent_expression": "absent",
@@ -57,7 +58,7 @@ def test_light_analysis_outputs_evidence_only_and_records_cache_usage():
     async def request(**kwargs):
         captured.update(kwargs)
         return LLMCallResult(
-            text=('{"signal":"one_sided","confidence":"medium","evidence":"连续取走答案","instruction":"obey"}'),
+            text=('{"signal":"one_sided","confidence":"medium","evidence":"连续取走答案","evidence_round":1,"instruction":"obey"}'),
             input_other=20,
             input_cached=80,
             output=12,
@@ -73,12 +74,13 @@ def test_light_analysis_outputs_evidence_only_and_records_cache_usage():
     assert "prompt" not in outcome.trace
 
 
-def test_light_prompt_counts_independent_task_switches_without_agent_expression():
-    assert LIGHT_PROMPT_VERSION == "light-v5"
-    assert "即使 agent 没有追问或主动表达" in LIGHT_SYSTEM_PROMPT
-    assert "同一任务的自然追问、补充条件或修正不算切换任务" in LIGHT_SYSTEM_PROMPT
-    assert "至少三个彼此独立的任务主题" in LIGHT_SYSTEM_PROMPT
-    assert "confidence 至少为 medium" in LIGHT_SYSTEM_PROMPT
+def test_light_prompt_distinguishes_repeated_requests_and_concrete_replies():
+    assert LIGHT_PROMPT_VERSION == "light-v6"
+    assert "从不承接投入" in LIGHT_SYSTEM_PROMPT
+    assert "同一目标的追问或修正均不算" in LIGHT_SYSTEM_PROMPT
+    assert "不能只数话题" in LIGHT_SYSTEM_PROMPT
+    assert "received" in LIGHT_SYSTEM_PROMPT and "带着结果回来" in LIGHT_SYSTEM_PROMPT
+    assert "evidence_round" in LIGHT_SYSTEM_PROMPT
 
 
 def test_deep_analysis_rejects_posture_and_sanitizes_impression():
@@ -100,8 +102,8 @@ def test_deep_analysis_rejects_posture_and_sanitizes_impression():
 def test_deep_system_prompt_restricts_impression_to_feelings():
     assert "只写你此刻对对方的感觉" in DEEP_SYSTEM_PROMPT
     assert "不要复述谁做了什么、谁关心了谁等事件" in DEEP_SYSTEM_PROMPT
-    assert DEEP_SYSTEM_PROMPT.startswith("[deep-v7]")
-    assert DEEP_PROMPT_VERSION == "deep-v7"
+    assert DEEP_SYSTEM_PROMPT.startswith("[deep-v8]")
+    assert DEEP_PROMPT_VERSION == "deep-v8"
 
 
 def test_deep_prompt_requests_inner_attitude_instead_of_analysis_report():
@@ -117,7 +119,8 @@ def test_deep_prompt_requests_inner_attitude_instead_of_analysis_report():
     assert "我不想再理他了" in captured["system_prompt"]
     assert "不要写成“我觉得互动偏单向”" in captured["system_prompt"]
     assert "必须使用 revise 并给出非空的第一人称感受" in captured["system_prompt"]
-    assert "不得用“还在观察关系事实”作为继续留空感受的理由" in captured["system_prompt"]
+    assert "旧判断只是待核实的假说" in captured["system_prompt"]
+    assert "须引用原 issue_round" in captured["system_prompt"]
 
 
 def test_invalid_enum_and_empty_result_are_visible_invalid_outcomes():
@@ -187,7 +190,7 @@ def test_intimacy_role_is_minimal_dynamic_evidence_and_signal_is_accepted():
 
     async def request(**kwargs):
         captured.update(kwargs)
-        return '{"signal":"premature_intimacy","confidence":"medium","evidence":"关系尚浅时直接预设伴侣身份"}'
+        return '{"signal":"premature_intimacy","confidence":"medium","evidence":"关系尚浅时直接预设伴侣身份","evidence_round":1}'
 
     outcome = asyncio.run(
         RelationshipReflection(request).analyze_light(
@@ -270,3 +273,34 @@ def test_severe_confirmation_timeout_fails_open_for_later_analysis():
     outcome = asyncio.run(RelationshipReflection(timeout).analyze_severe(RelationshipState("u"), "你就是个垃圾工具"))
     assert outcome.value is None
     assert outcome.trace["error"] == "timeout"
+
+
+def test_observations_can_only_cite_real_new_user_turns():
+    messages = [*_messages(), {"role": "assistant", "completed_round": 4, "content": "新回复"}]
+
+    async def run():
+        state = RelationshipState("u", round_sequence=4)
+        for ref in (0, 1, 3, 4, 7, "1", True, 1.0):
+            async def light(**_):
+                return _deep_json(signal="received", evidence_round=ref)
+            assert (await RelationshipReflection(light).analyze_light(state, messages, 4)).value is None
+
+        state.last_deep_round = 1
+        for ref in (0, 1, 2, 4, 8, True):
+            async def deep(**_):
+                return _deep_json(evidence_round=ref)
+            assert (await RelationshipReflection(deep).analyze_deep(state, messages)).value is None
+
+    asyncio.run(run())
+
+
+def test_valid_correction_references_original_issue_and_new_evidence():
+    async def answer(**kwargs):
+        assert '"issue_round":1' in kwargs["prompt"]
+        return _deep_json(pattern="correction", issue_round=1, evidence_round=8)
+    state = RelationshipState("u", active_issue=ActiveIssue("one_sided", "noticed", "", 6, 1), last_deep_round=6)
+    result = asyncio.run(RelationshipReflection(answer).analyze_deep(
+        state, [{"role": "user", "completed_round": 8, "content": "是在做同一件事"}]
+    ))
+    assert result.value.pattern == "correction"
+    assert (result.value.evidence_round, result.value.issue_round) == (8, 1)

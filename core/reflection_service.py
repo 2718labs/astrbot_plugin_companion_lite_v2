@@ -20,6 +20,8 @@ class ReflectionService:
     def __init__(self, plugin) -> None:
         """持有插件引用，队列与任务按 user_id 隔离。"""
         self.plugin = plugin
+        # 快速连发只短暂等候同一个后台任务。超时不取消它，也不另起模型请求。
+        self.wait_seconds = 1.2
         self.queues: dict[str, list[tuple[int, str]]] = {}
         self.tasks: dict[str, asyncio.Task] = {}
 
@@ -70,19 +72,23 @@ class ReflectionService:
             target_round, kind = queue.pop(0)
             await self.perform(user_id, target_round, kind)
 
-    async def perform(self, user_id: str, target_round: int, kind: str) -> bool:
+    async def perform(self, user_id: str, target_round: int, kind: str, *, manual: bool = False) -> bool:
         """在分析锁内执行一轮反思。"""
         async with self.plugin._analysis_lock(user_id):
-            return await self.perform_locked(user_id, target_round, kind)
+            return await self.perform_locked(user_id, target_round, kind, manual=manual)
 
     async def ensure_latest_before_context(self, user_id: str) -> bool:
-        """下一轮编译上下文前，确保上一完整偶数轮的轻/深分析已经落库。"""
-        state = await self.plugin._load_state(user_id)
-        target_round = state.round_sequence
-        kind = analysis_kind_for_round(target_round)
-        if kind is None:
+        """仅等待已调度的上一轮；不在普通用户请求中创建或重试分析。"""
+        if not self.plugin.plugin_config.active or not self.plugin.can_analyze(user_id):
+            return False
+        task = self.tasks.get(user_id)
+        if not task or task.done():
             return True
-        return await self.perform(user_id, target_round, kind)
+        state = await self.plugin._load_state(user_id)
+        if not analysis_kind_for_round(state.round_sequence):
+            return True
+        finished, _ = await asyncio.wait({task}, timeout=self.wait_seconds)
+        return bool(finished)
 
     def light_messages(
         self,
@@ -97,17 +103,21 @@ class ReflectionService:
             if message["completed_round"] > first
         ]
 
-    async def _prepare(self, user_id: str, target_round: int, kind: str):
+    async def _prepare(self, user_id: str, target_round: int, kind: str, *, manual: bool):
         """取消息并做前置检查；返回 (messages, relationship_role, already_done)。"""
         if not self.plugin.can_analyze(user_id):
             return [], "", False
         state = await self.plugin._load_state(user_id)
+        if target_round > state.round_sequence or analysis_kind_for_round(target_round) != kind:
+            return [], "", False
         if kind == "deep" and state.last_deep_round >= target_round:
             return [], "", True
+        if not manual and kind == "deep" and target_round <= state.last_attempted_deep:
+            return [], "", False
         if kind == "light" and target_round <= state.last_deep_round:
             return [], "", True
         if kind == "light" and any(
-            item.source_round >= target_round and item.status in {"signal", "none"}
+            item.source_round >= target_round and item.status in {"signal", "none", "invalid"}
             for item in state.light_analysis_history
         ):
             return [], "", True
@@ -122,7 +132,9 @@ class ReflectionService:
             messages = self.plugin.storage.get_completed_rounds(user_id, 10, target_round)
         else:
             messages = self.light_messages(user_id, target_round, state)
-        if len(messages) < 2:
+        needed = 6 if kind == "deep" else target_round % 6
+        covered = [m["completed_round"] for m in messages if m["role"] == "user"]
+        if covered[-needed:] != list(range(target_round - needed + 1, target_round + 1)):
             return [], "", False
         persona_resolution = await self.plugin.persona.for_profile(user_id)
         relationship_role = self.plugin.persona.relationship_role(state, persona_resolution)
@@ -135,6 +147,8 @@ class ReflectionService:
             latest.last_analysis_kind = kind
             latest.last_analysis_round = target_round
             latest.last_analysis_status = "running"
+            if kind == "deep":
+                latest.last_attempted_deep = target_round
             latest.last_analysis_signal = ""
             latest.last_analysis_confidence = ""
             latest.last_analysis_note = "正在累计检查本周期完整来回" if kind == "light" else "正在综合近期关系状态"
@@ -157,7 +171,11 @@ class ReflectionService:
                 if latest.last_analysis_kind == kind and latest.last_analysis_round == target_round:
                     now = time.time()
                     latest.last_analysis_status = "invalid"
-                    latest.last_analysis_note = "模型返回为空、调用失败或输出格式不符合约定"
+                    latest.last_analysis_note = (
+                        "指定的反思模型不可用，已暂停本次分析，不会改用其他模型。"
+                        if outcome.trace.get("error") == "configured_provider_unavailable"
+                        else "调用失败或证据无效；本轮不再自动重试。"
+                    )
                     latest.last_analysis_trace = outcome.trace
                     latest.last_analysis_at = now
                     if kind == "light":
@@ -192,11 +210,12 @@ class ReflectionService:
                     target_round,
                     is_bonded=relationship_role == "bonded",
                 )
-                latest.last_analysis_status = "none" if evidence.signal == "none" else "signal"
-                latest.last_analysis_signal = evidence.signal
+                applied_signal = decision.get("signal", "none")
+                latest.last_analysis_status = "none" if applied_signal == "none" else "signal"
+                latest.last_analysis_signal = applied_signal
                 latest.last_analysis_confidence = evidence.confidence
                 latest.last_analysis_note = (
-                    "未发现需要提醒主人格的关系信号" if evidence.signal == "none" else "模型只提交关系证据，提醒由代码生成"
+                    "未发现需要提醒主人格的关系信号" if applied_signal == "none" else "已按新行为更新当轮关系提醒"
                 )
                 analyzed_at = time.time()
                 latest.remember_light_analysis(
@@ -228,10 +247,13 @@ class ReflectionService:
                     target_round,
                     is_bonded=relationship_role == "bonded",
                 )
-                latest.last_analysis_status = "applied"
-                latest.last_analysis_signal = evidence.pattern
+                rejected = bool(decision.get("reason"))
+                latest.last_analysis_status = "none" if rejected else "applied"
+                latest.last_analysis_signal = decision["pattern"]
                 latest.last_analysis_confidence = evidence.confidence
-                latest.last_analysis_note = "模型观察已由代码规则裁决并更新关系状态"
+                latest.last_analysis_note = (
+                    "没有足够的新证据改变现有判断。" if rejected else "已按本周期的有效证据更新关系档案。"
+                )
             trace = dict(outcome.trace)
             trace["code_decision"] = decision
             latest.last_analysis_trace = trace
@@ -250,9 +272,9 @@ class ReflectionService:
         )
         return True
 
-    async def perform_locked(self, user_id: str, target_round: int, kind: str) -> bool:
+    async def perform_locked(self, user_id: str, target_round: int, kind: str, *, manual: bool = False) -> bool:
         """执行单轮反思：准备输入、标记运行、调模型并应用结果。"""
-        messages, relationship_role, already_done = await self._prepare(user_id, target_round, kind)
+        messages, relationship_role, already_done = await self._prepare(user_id, target_round, kind, manual=manual)
         if already_done:
             return True
         if not messages:

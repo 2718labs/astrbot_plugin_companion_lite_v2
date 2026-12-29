@@ -408,6 +408,8 @@ class Storage:
         user_id: str,
         assistant_content: str,
         completed_round: int,
+        *,
+        state: dict[str, Any] | None = None,
     ) -> bool:
         """在单个事务中完成交互：校验归属与 pending 状态后写入 assistant 消息、补写轮次号并标记完成；归属不符/非 pending/重复完成返回 False，其余异常回滚并 re-raise。"""
         now = time.time()
@@ -457,6 +459,10 @@ class Storage:
                     """,
                     (now, round_number, interaction_key),
                 )
+                if state is not None:
+                    if state.get("user_id") != user_id or state.get("round_sequence") != round_number:
+                        raise ValueError("mismatched profile or completed round")
+                    self.save_state(user_id, state)
                 cursor.execute("COMMIT")
                 return True
             except sqlite3.IntegrityError:
@@ -481,6 +487,34 @@ class Storage:
                 (time.time(), interaction_key, user_id),
             )
             return result.rowcount == 1
+
+    def prune_unfinished(self, older_than: float) -> int:
+        """清理过期的孤立请求，不触碰已完成的消息对和仍在等待工具的近期请求。"""
+        with self._lock:
+            cursor = self._connection.cursor()
+            cursor.execute("BEGIN IMMEDIATE")
+            try:
+                cursor.execute(
+                    """
+                    DELETE FROM message_buffer WHERE completed_round=0 AND interaction_key IN (
+                        SELECT interaction_key FROM pending_interaction
+                        WHERE status IN ('pending','failed') AND created_at<? AND completed_at<?
+                    )
+                    """,
+                    (older_than, older_than),
+                )
+                cursor.execute(
+                    """DELETE FROM pending_interaction
+                    WHERE status IN ('pending','failed') AND created_at<? AND completed_at<?""",
+                    (older_than, older_than),
+                )
+                count = cursor.rowcount
+                cursor.execute("COMMIT")
+                return count
+            except sqlite3.Error:
+                if self._connection.in_transaction:
+                    cursor.execute("ROLLBACK")
+                raise
 
     def get_pending_interaction(self, interaction_key: str) -> dict[str, Any] | None:
         """按 interaction_key 读取 pending 记录，不存在返回 None。"""

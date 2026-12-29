@@ -1,4 +1,7 @@
 import sqlite3
+import time
+
+import pytest
 from concurrent.futures import ThreadPoolExecutor
 
 from astrbot_plugin_companion_lite_v2.core.storage import Storage
@@ -188,5 +191,36 @@ def test_state_revision_and_message_revision_support_atomic_rebuild(tmp_path):
         assert storage.replace_state_if_revision("u", revision, {"user_id": "u", "value": 2})
         assert not storage.replace_state_if_revision("u", revision, {"user_id": "u", "value": 3})
         assert storage.get_state("u")["value"] == 2
+    finally:
+        storage.close()
+
+
+def test_failed_and_abandoned_interactions_expire_but_pairs_survive(tmp_path):
+    storage = Storage(str(tmp_path / "abandoned.db"))
+    try:
+        for k in ("complete", "old", "failed"):
+            storage.claim_interaction(k, "u", "question")
+        storage.complete_interaction("complete", "u", "answer", 1)
+        storage.fail_interaction("failed", "u")
+        now = time.time()
+        assert storage.prune_unfinished(now - 24 * 3600) == 0
+        assert storage.prune_unfinished(now + 1) == 2
+        assert [m["role"] for m in storage.get_recent_messages("u")] == ["user", "assistant"]
+    finally:
+        storage.close()
+
+
+def test_interleaved_requests_keep_complete_pairs_and_atomic_round(tmp_path):
+    storage = Storage(str(tmp_path / "concurrent.db"))
+    try:
+        storage.claim_interaction("first", "u", "slow")
+        storage.claim_interaction("second", "u", "fast")
+        with pytest.raises(ValueError):
+            storage.complete_interaction("second", "u", "bad", 1, state={"user_id": "x", "round_sequence": 1})
+        assert storage.get_max_completed_round("u") == 0 and storage.get_state("u") is None
+        assert storage.complete_interaction("second", "u", "earlier", 1, state={"user_id": "u", "round_sequence": 1})
+        assert storage.get_state("u")["round_sequence"] == 1
+        assert storage.complete_interaction("first", "u", "later", 2)
+        assert [m["content"] for m in storage.get_completed_rounds("u", 1)] == ["slow", "later"]
     finally:
         storage.close()

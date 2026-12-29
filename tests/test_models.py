@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from astrbot_plugin_companion_lite_v2.core.models import (
     ActiveIssue,
     DeepEvidence,
@@ -90,7 +92,7 @@ def test_premature_intimacy_only_lowers_affinity_once_per_window():
     assert state.affinity == -2
     assert state.posture == "normal"
     assert state.active_issue is None
-    assert state.light_guidance is None
+    assert state.light_guidance and state.light_guidance.active_for(7)  # duplicate must not erase the valid reminder
 
 
 def test_bonded_or_familiar_relationship_rejects_premature_signal():
@@ -306,8 +308,9 @@ def test_ignored_expression_requires_visible_agent_expression():
         ),
         6,
     )
-    assert decision["pattern"] == "one_sided"
-    assert absent.posture == "reserved"
+    assert decision["pattern"] == "none"
+    assert decision["reason"] == "expression_not_established"
+    assert absent.posture == "normal" and not absent.active_issue
 
     present = RelationshipState(
         "u",
@@ -384,13 +387,15 @@ def test_repair_needs_two_rounds_and_opposite_behavior_before_clear():
     )
     repair = DeepEvidence(
         pattern="repair",
+        evidence_round=11,
+        issue_round=6,
         confidence="high",
         agent_expression="present",
         user_response_to_expression="acknowledged",
         trust_change="up_small",
         affinity_change="up_small",
     )
-    apply_deep_evidence(state, repair, 10)
+    apply_deep_evidence(state, replace(repair, evidence_round=9), 10)
     assert state.active_issue
     assert state.active_issue.phase == "repairing"
     assert state.posture == "reserved"
@@ -414,7 +419,7 @@ def test_two_independent_light_repairs_clear_issue_without_waiting_for_deep():
     )
     first = apply_light_evidence(
         state,
-        LightEvidence("repair", "medium", "具体承认并开始承接"),
+        LightEvidence("repair", "medium", "具体承认并开始承接", evidence_round=7, issue_round=6),
         8,
     )
     assert first["repair_started"] is True
@@ -426,7 +431,7 @@ def test_two_independent_light_repairs_clear_issue_without_waiting_for_deep():
 
     duplicate = apply_light_evidence(
         state,
-        LightEvidence("repair", "high", "同一窗口重复结果"),
+        LightEvidence("repair", "high", "同一窗口重复结果", evidence_round=7, issue_round=6),
         8,
     )
     assert duplicate["repair_started"] is False
@@ -436,7 +441,7 @@ def test_two_independent_light_repairs_clear_issue_without_waiting_for_deep():
 
     second = apply_light_evidence(
         state,
-        LightEvidence("repair", "high", "后续继续以相反行为承接"),
+        LightEvidence("repair", "high", "后续继续以相反行为承接", evidence_round=9, issue_round=6),
         10,
     )
     assert second["issue_cleared"] is True
@@ -447,6 +452,8 @@ def test_two_independent_light_repairs_clear_issue_without_waiting_for_deep():
 def test_light_and_deep_repair_share_the_same_confirmation_stage():
     repair = DeepEvidence(
         pattern="repair",
+        evidence_round=11,
+        issue_round=6,
         confidence="high",
         agent_expression="present",
         user_response_to_expression="acknowledged",
@@ -460,7 +467,7 @@ def test_light_and_deep_repair_share_the_same_confirmation_stage():
     )
     apply_light_evidence(
         light_then_deep,
-        LightEvidence("repair", "medium", "第一次具体修复"),
+        LightEvidence("repair", "medium", "第一次具体修复", evidence_round=7, issue_round=6),
         8,
     )
     decision = apply_deep_evidence(light_then_deep, repair, 12)
@@ -476,7 +483,7 @@ def test_light_and_deep_repair_share_the_same_confirmation_stage():
     apply_deep_evidence(deep_then_light, repair, 12)
     decision = apply_light_evidence(
         deep_then_light,
-        LightEvidence("repair", "high", "第二次具体修复"),
+        LightEvidence("repair", "high", "第二次具体修复", evidence_round=13, issue_round=6),
         14,
     )
     assert decision["issue_cleared"] is True

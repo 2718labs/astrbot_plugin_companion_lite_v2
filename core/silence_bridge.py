@@ -27,6 +27,7 @@ class SilenceBridgeController:
         self.plugin = plugin
         self.instance = None
         self.original_private_trigger: Any = _UNSET
+        self.manual_override = None
         self.managed = False
 
     def resolve_polite_silence(self) -> Any:
@@ -50,20 +51,24 @@ class SilenceBridgeController:
     async def sync(self, force_restore: bool = False) -> None:
         """通过上游正式私聊概率字段接管或还原 polite_silence。"""
         config = self.plugin.plugin_config
-        want_managed = bool(config.bridge_polite_silence and config.active)
-        if force_restore:
-            want_managed = False
-
-        if self.managed:
-            if want_managed:
-                return
-            self._restore_private_trigger()
-            return
+        want_managed = config.bridge_polite_silence and config.active and config.enable_message_capture and not force_restore
         if not want_managed:
-            self.instance = None
+            if self.managed:
+                self._restore_private_trigger()
+            self.manual_override = None
             return
-
         instance = self.resolve_polite_silence()
+        if self.managed:
+            if instance is self.instance:
+                config_obj = getattr(instance, "config", None)
+                if config_obj is not None and config_obj.get(PRIVATE_TRIGGER_KEY) == 0:
+                    return
+                # 尊重上游手动调整，直到重新拨动开关或更换实例。
+                self.manual_override = instance
+            self._restore_private_trigger()
+        if self.manual_override is not None and self.manual_override is instance:
+            return
+        self.manual_override = None
         config_obj = getattr(instance, "config", None)
         if instance is None or config_obj is None or not hasattr(config_obj, "get"):
             logger.info("[CLV2] 桥接未接管：polite_silence 未注册或配置不可用")
@@ -126,7 +131,10 @@ class SilenceBridgeController:
         ):
             return True
         guidance = state.light_guidance
-        return bool(guidance is not None and guidance.reminder == "hold_boundary")
+        return bool(
+            guidance and guidance.reminder == "hold_boundary" and guidance.active_for(state.round_sequence + 1)
+            and issue is None
+        )
 
     @staticmethod
     def silence_minutes(state) -> int:
@@ -136,10 +144,10 @@ class SilenceBridgeController:
     @staticmethod
     def silence_status_line(state) -> str:
         """拒答状态摘要行：累计次数 + 最近一次时长与轮次。"""
-        text = f"拒答: {state.silence_count} 次"
+        text = f"沉默请求: {state.silence_count} 次（不代表已执行）"
         if state.last_silence_event:
             text += (
-                f" · 最近一次沉默 {state.last_silence_event['duration_minutes']} 分钟"
+                f" · 最近一次请求沉默 {state.last_silence_event['duration_minutes']} 分钟"
                 f"（第 {state.last_silence_event['source_round']} 轮）"
             )
         return text
@@ -151,7 +159,8 @@ class SilenceBridgeController:
             return
         minutes = self.silence_minutes(state)
         template = self.plugin.plugin_config.silence_ignore_prompt or DEFAULT_SILENCE_IGNORE_PROMPT
-        notice = template.format(sender_id=sender_id, minutes=minutes)
+        # 只替换公开的两个占位符，其他花括号按普通文本保留。
+        notice = template.replace("{minutes}", str(minutes)).replace("{sender_id}", sender_id)
         current = str(getattr(req, "system_prompt", "") or "")
         req.system_prompt = f"{current}\n\n{notice}" if current else notice
 
@@ -220,6 +229,8 @@ class SilenceBridgeController:
         return {
             "enabled": bool(self.plugin.plugin_config.bridge_polite_silence),
             "active": bool(self.plugin.plugin_config.active),
-            "managed": bool(self.managed),
+            "managed": bool(self.managed and self.instance is self.resolve_polite_silence()),
+            "manual_override": self.manual_override is not None,
+            "capture_enabled": self.plugin.plugin_config.enable_message_capture,
             "plugin_installed": self.resolve_polite_silence() is not None,
         }

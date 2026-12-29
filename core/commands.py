@@ -72,6 +72,8 @@ class CommandsController:
                 was_former = state.former_bond
                 state.former_bond = False
                 if not was_former:
+                    if state.active_issue:
+                        state.active_issue.discard_refund()
                     state.familiarity = max(state.familiarity, 35.0)
                     state.trust = max(state.trust, 60.0)
                     state.affinity = max(state.affinity, 15.0)
@@ -150,7 +152,7 @@ class CommandsController:
         if target_round <= 0:
             yield event.plain_result("CompanionLiteV2 深分析未执行：尚未攒满一个完整 6 轮周期")
             return
-        ok = await self.plugin.reflection_service.perform(user_id, target_round, "deep")
+        ok = await self.plugin.reflection_service.perform(user_id, target_round, "deep", manual=True)
         yield event.plain_result(
             "CompanionLiteV2 深分析已完成" if ok else "CompanionLiteV2 深分析未执行：没有完整来回或模型未返回有效结果"
         )
