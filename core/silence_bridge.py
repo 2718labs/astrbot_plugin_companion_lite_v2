@@ -83,11 +83,9 @@ class SilenceBridgeController:
             self.instance = instance
             self.original_private_trigger = original
             self.managed = True
-            logger.info(
-                "[CLV2] 已接管 polite_silence 私聊拒答注入: trigger_percent_private=0"
-            )
-        except Exception:
-            logger.debug("[CLV2] polite_silence 私聊概率接管失败", exc_info=True)
+            logger.info("[CLV2] 已接管 polite_silence 私聊拒答注入: trigger_percent_private=0")
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            logger.debug("[CLV2] polite_silence 私聊概率接管失败: %s", type(exc).__name__)
 
     def _restore_private_trigger(self) -> None:
         """桥接退出时还原私聊概率；运行中被用户改过则保留用户的新值。"""
@@ -109,8 +107,8 @@ class SilenceBridgeController:
                     "[CLV2] polite_silence 私聊概率已被手动修改，保留当前值=%s",
                     current,
                 )
-        except Exception:
-            logger.debug("[CLV2] polite_silence 私聊概率还原失败", exc_info=True)
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+            logger.debug("[CLV2] polite_silence 私聊概率还原失败: %s", type(exc).__name__)
         finally:
             self.instance = None
             self.original_private_trigger = _UNSET
@@ -132,8 +130,7 @@ class SilenceBridgeController:
             return True
         guidance = state.light_guidance
         return bool(
-            guidance and guidance.reminder == "hold_boundary" and guidance.active_for(state.round_sequence + 1)
-            and issue is None
+            guidance and guidance.reminder == "hold_boundary" and guidance.active_for(state.round_sequence + 1) and issue is None
         )
 
     @staticmethod
@@ -190,9 +187,7 @@ class SilenceBridgeController:
         attrs = {}
         for attr_match in re.finditer(r'([\w]+)=["\']([^"\']*)["\']', attr_str):
             attrs[attr_match.group(1).lower()] = attr_match.group(2).strip()
-        target_id = (
-            attrs.get("id") or attrs.get("user") or attrs.get("user_id") or attrs.get("target") or ""
-        ).strip()
+        target_id = (attrs.get("id") or attrs.get("user") or attrs.get("user_id") or attrs.get("target") or "").strip()
         duration = (attrs.get("duration") or attrs.get("time") or attrs.get("minutes") or "").strip()
         if not target_id and inner:
             target_id = inner
@@ -216,8 +211,7 @@ class SilenceBridgeController:
                 max_minutes = int(config_obj.get("max_ignore_minutes", 1440) or 1440)
             except (TypeError, ValueError):
                 pass
-        if max_minutes < min_minutes:
-            max_minutes = min_minutes
+        max_minutes = max(max_minutes, min_minutes)
         try:
             value = int(minutes)
         except (TypeError, ValueError):

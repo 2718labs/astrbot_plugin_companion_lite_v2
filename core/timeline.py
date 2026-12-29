@@ -1,4 +1,5 @@
 """证据指向发生行为的轮次，不是模型读到它的那一轮。"""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -52,7 +53,10 @@ def note_manual_change(state: RelationshipState, action: str, previous: tuple[fl
     """起点和身份由管理员更改时，不把数值差归因于上一条对话。"""
     familiarity, trust, affinity = previous
     note_change(
-        state, state.round_sequence, action, 0,
+        state,
+        state.round_sequence,
+        action,
+        0,
         familiarity=state.familiarity - familiarity,
         trust=state.trust - trust,
         affinity=state.affinity - affinity,

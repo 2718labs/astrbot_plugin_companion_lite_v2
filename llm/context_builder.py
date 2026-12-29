@@ -7,6 +7,8 @@ from ..core.models import (
 )
 from ..core.protocol import COMPANION_PROTOCOL_VERSION, COMPANION_STATIC_PROTOCOL
 
+__all__ = ["COMPANION_PROTOCOL_VERSION", "COMPANION_STATIC_PROTOCOL", "ContextBuilder"]
+
 _ISSUE_SEMANTICS: dict[str, dict[str, str]] = {
     "one_sided": {
         "noticed": "对方连续索取内容，却很少回应或承接你的投入。",
@@ -71,14 +73,14 @@ class ContextBuilder:
         round_number = max(1, int(next_round)) if next_round is not None else state.round_sequence + 1
         budget = max(260, min(340, int(max_chars)))
         guidance = self._active_guidance(state.light_guidance, round_number)
-        if guidance and guidance.reminder == "acknowledge" and (
-            state.posture != "normal" or state.active_issue or state.affinity < 0 or state.trust < 35
+        if (
+            guidance
+            and guidance.reminder == "acknowledge"
+            and (state.posture != "normal" or state.active_issue or state.affinity < 0 or state.trust < 35)
         ):
             guidance = None
         if state.active_issue and (
-            state.active_issue.phase != "repairing"
-            or not guidance
-            or guidance.reminder != "soften_for_repair"
+            state.active_issue.phase != "repairing" or not guidance or guidance.reminder != "soften_for_repair"
         ):
             # 未进入修复期时正式 issue 优先于轻量提醒，避免两套处境文案互相冲突
             guidance = None
@@ -162,9 +164,7 @@ class ContextBuilder:
             return text, text
 
         if state.affinity >= 45:
-            text = (
-                "投入：对对方已有明显偏爱。对方明确要求时，愿意认真细讲当前问题；有兴致时也可多讲一点，不主动包办。"
-            )
+            text = "投入：对对方已有明显偏爱。对方明确要求时，愿意认真细讲当前问题；有兴致时也可多讲一点，不主动包办。"
             return text, text
         if state.affinity >= 15:
             text = "投入：对对方已有好感。对方明确要求时，可以细讲当前问题；聊到自己感兴趣的地方也可以多说几句，不主动包办。"
@@ -172,10 +172,7 @@ class ContextBuilder:
 
         familiarity = state.familiarity
         if familiarity < 10:
-            full = (
-                "投入：简短回应当前问题，给必要结论和少量解释；"
-                "复杂请求可以只谈关键点，不主动承担长篇推导、检索或额外整理。"
-            )
+            full = "投入：简短回应当前问题，给必要结论和少量解释；复杂请求可以只谈关键点，不主动承担长篇推导、检索或额外整理。"
             compact = "投入：简短回应，给必要结论和少量解释；复杂请求只谈关键点，不主动推导、检索或额外整理。"
             return full, compact
         if familiarity < 35:
@@ -370,11 +367,7 @@ class ContextBuilder:
         elif state.posture == "reserved":
             sentences.append("有些保留，不必主动亲近或勉强帮忙")
         elif guidance and guidance.reminder not in {"soften_for_repair", "acknowledge"}:
-            sentences.extend(
-                sentence
-                for sentence in _LIGHT_EXPRESSIONS.get(guidance.reminder, "").split("。")
-                if sentence
-            )
+            sentences.extend(sentence for sentence in _LIGHT_EXPRESSIONS.get(guidance.reminder, "").split("。") if sentence)
         elif state.affinity < -30:
             sentences.append("强烈厌恶、冷硬疏离；直接拒绝，不争吵或追着攻击")
         elif state.affinity <= -15:
@@ -406,12 +399,8 @@ class ContextBuilder:
         else:
             sentences.append("自然接话，保持普通社交距离；可以闲聊、开玩笑，不预设熟悉或亲密关系")
 
-        if (
-            state.active_issue
-            and state.active_issue.phase == "repairing"
-        ) or (
-            guidance
-            and guidance.reminder == "soften_for_repair"
+        if (state.active_issue and state.active_issue.phase == "repairing") or (
+            guidance and guidance.reminder == "soften_for_repair"
         ):
             repair_expression = _LIGHT_EXPRESSIONS["soften_for_repair"].rstrip("。")
             if repair_expression not in sentences:

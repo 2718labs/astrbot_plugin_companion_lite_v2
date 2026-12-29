@@ -11,6 +11,7 @@ from astrbot.api import logger
 
 from .. import __version__
 from ..config import load_config
+from . import web as web_mod
 from .models import (
     LightAnalysisRecord,
     RelationshipState,
@@ -21,7 +22,6 @@ from .models import (
 from .persona import PersonaResolution
 from .protocol import COMPANION_PROTOCOL_VERSION
 from .timeline import note_manual_change
-from . import web as web_mod
 
 # 一次应用的三轴起点；不保存档位，不覆盖冲突或正式绑定。
 RELATIONSHIP_PRESETS = {
@@ -58,8 +58,8 @@ class WebUIController:
         async def wrapped(*args, **kwargs):
             try:
                 return await handler(*args, **kwargs)
-            except Exception as exc:
-                logger.exception("[CLV2] API 处理失败 error=%s", exc)
+            except Exception as exc:  # noqa: BLE001 - 插件 API 边界不返回内部异常或请求正文
+                logger.error("[CLV2] API 处理失败: %s", type(exc).__name__)
                 return web_mod.json_response({"error": "internal_error"})
 
         return wrapped
@@ -210,12 +210,12 @@ class WebUIController:
         return f"{user_id}/{updated_at}/{count}/{last_id}/{bound_at}/{int(enabled)}/{switched_at}/{owner}"
 
     @staticmethod
-    async def _action_body() -> dict:
+    async def _action_body() -> dict | None:
         try:
             body = await web_mod.request.json({}) if web_mod.request is not None else None
         except (ValueError, TypeError, RuntimeError, AttributeError):
-            return {}
-        return body if isinstance(body, dict) else {}
+            return None
+        return body if isinstance(body, dict) else None
 
     async def api_reset(self):
         """按请求体/查询参数中的 UMO 重置档案。"""
@@ -244,11 +244,7 @@ class WebUIController:
         """启停指定 UMO 的采集、注入与分析。"""
         if web_mod.request is None:
             return web_mod.json_response({"error": "request_unavailable"})
-        try:
-            body = await web_mod.request.json({})
-        except Exception as exc:
-            logger.debug("[CLV2] 请求体解析失败 error=%s", exc)
-            body = None
+        body = await self._action_body()
         if not isinstance(body, dict):
             return web_mod.json_response({"error": "invalid_request_body"})
         user_id = str(body.get("user_id", "") or "").strip()
@@ -264,10 +260,7 @@ class WebUIController:
         """读取一次性关系预设请求，拒绝未知档位与未建立的会话。"""
         if web_mod.request is None:
             return web_mod.json_response({"error": "request_unavailable"})
-        try:
-            body = await web_mod.request.json({})
-        except Exception:
-            return web_mod.json_response({"error": "invalid_request_body"})
+        body = await self._action_body()
         if not isinstance(body, dict):
             return web_mod.json_response({"error": "invalid_request_body"})
         user_id = body.get("user_id")
@@ -306,15 +299,13 @@ class WebUIController:
         state = await self.plugin._load_state(user_id)
         target_round = (state.round_sequence // 6) * 6
         if target_round <= 0:
-            return web_mod.json_response(
-                {"ok": False, "user_id": user_id, "error": "no_completed_deep_cycle"}
-            )
+            return web_mod.json_response({"ok": False, "user_id": user_id, "error": "no_completed_deep_cycle"})
         ok = await self.plugin.reflection_service.perform(user_id, target_round, "deep", manual=True)
         return web_mod.json_response({"ok": ok, "user_id": user_id, "target_round": target_round})
 
     async def api_rebuild(self):
         """两阶段重建：预览只计算，确认仅使用原票据与同一档案版本，不额外调用模型。"""
-        body = await self._action_body()
+        body = await self._action_body() or {}
         uid = str(body.get("user_id") or "").strip()
         stage = body.get("stage")
         revision = body.get("profile_revision")
@@ -336,28 +327,29 @@ class WebUIController:
         """WebUI 开关：写回 AstrBotConfig 并持久化，立即接管/还原桥接。"""
         if web_mod.request is None:
             return web_mod.json_response({"error": "request_unavailable"})
-        try:
-            body = await web_mod.request.json({})
-        except Exception as exc:
-            logger.debug("[CLV2] 请求体解析失败 error=%s", exc)
-            body = None
+        body = await self._action_body()
         if not isinstance(body, dict) or not isinstance(body.get("enabled"), bool):
             return web_mod.json_response({"error": "invalid_enabled_value"})
         if self.plugin.raw_config is None:
             return web_mod.json_response({"error": "config_unavailable"})
         enabled = body["enabled"]
+        raw_config = self.plugin.raw_config
+        key = "Silence_Bridge_Settings"
+        existed = key in raw_config
+        previous = raw_config.get(key)
         try:
-            raw_config = self.plugin.raw_config
-            silence_group = raw_config.get("Silence_Bridge_Settings")
-            if not isinstance(silence_group, dict):
-                silence_group = {}
-                raw_config["Silence_Bridge_Settings"] = silence_group
-            silence_group["bridge_polite_silence"] = enabled
+            group = dict(previous) if isinstance(previous, dict) else {}
+            group["bridge_polite_silence"] = enabled
+            raw_config[key] = group
             saver = getattr(raw_config, "save_config", None)
             if callable(saver):
                 saver()
-        except Exception as exc:
-            logger.warning("[CLV2] 保存桥接配置失败 error=%s", exc)
+        except Exception as exc:  # noqa: BLE001 - 宿主保存异常时恢复内存设置，避免下次误存
+            if existed:
+                raw_config[key] = previous
+            else:
+                raw_config.pop(key, None)
+            logger.warning("[CLV2] 保存桥接配置失败: %s", type(exc).__name__)
             return web_mod.json_response({"error": "save_failed"})
         self.plugin.plugin_config = load_config(self.plugin.raw_config)
         await self.plugin.silence_bridge.sync()
@@ -376,11 +368,7 @@ class WebUIController:
         user_id = str(web_mod.request.query.get("user_id", "") or "").strip()
         if user_id:
             return user_id
-        try:
-            body = await web_mod.request.json({})
-        except Exception as exc:
-            logger.debug("[CLV2] 请求体解析失败 error=%s", exc)
-            body = None
+        body = await self._action_body()
         if not isinstance(body, dict):
             return ""
         return str(body.get("user_id", "") or "").strip()
@@ -433,7 +421,7 @@ class WebUIController:
             return {"messages_deleted": before_messages, "rounds_deleted": before_rounds}
 
     async def reset_response(self, user_id: str):
-        body = await self._action_body()
+        body = await self._action_body() or {}
         revision = body.get("profile_revision")
         if not revision or body.get("user_id") != user_id:
             return web_mod.json_response({"ok": False, "error": "confirmation_required"})
@@ -508,11 +496,16 @@ class WebUIController:
                 return False, "not_enough_completed_rounds", None
 
             rebuilt = RelationshipState(
-                user_id=user_id, former_bond=current_state.former_bond, last_deep_round=targets[0] - 2,
-                silence_count=current_state.silence_count, last_silence_event=current_state.last_silence_event,
-                last_context_at=current_state.last_context_at, last_context_injected=current_state.last_context_injected,
+                user_id=user_id,
+                former_bond=current_state.former_bond,
+                last_deep_round=targets[0] - 2,
+                silence_count=current_state.silence_count,
+                last_silence_event=current_state.last_silence_event,
+                last_context_at=current_state.last_context_at,
+                last_context_injected=current_state.last_context_injected,
                 last_compiled_context=current_state.last_compiled_context,
-                severe_window=current_state.severe_window, severe_confirmation_count=current_state.severe_confirmation_count,
+                severe_window=current_state.severe_window,
+                severe_confirmation_count=current_state.severe_confirmation_count,
                 severe_last_message_hash=current_state.severe_last_message_hash,
             )
             steps: list[dict[str, Any]] = []

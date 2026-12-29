@@ -1,4 +1,5 @@
 """Optional offline UI test. Set CLV2_TEST_CHROMIUM to an installed Chromium executable."""
+
 import os
 from pathlib import Path
 

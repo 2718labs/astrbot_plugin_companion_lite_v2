@@ -127,6 +127,7 @@ def test_fast_next_turn_does_not_cancel_or_reissue_slow_analysis(tmp_path, monke
 
     asyncio.run(run())
 
+
 @pytest.mark.parametrize("kind", ["light", "deep", "severe", "provider_lookup"])
 def test_rapid_off_on_cannot_resume_an_old_analysis(tmp_path, monkeypatch, kind):
     plugin = create(tmp_path, monkeypatch, "observe")
@@ -147,8 +148,15 @@ def test_rapid_off_on_cannot_resume_an_old_analysis(tmp_path, monkeypatch, kind)
             return '{"signal":"none","confidence":"high"}'
         entered.set()
         await release.wait()
-        return json.dumps({"signal":"coercion" if kind == "severe" else "one_sided",
-                           "severity":"extreme", "pattern":"one_sided", "evidence_round":2, "confidence":"high"})
+        return json.dumps(
+            {
+                "signal": "coercion" if kind == "severe" else "one_sided",
+                "severity": "extreme",
+                "pattern": "one_sided",
+                "evidence_round": 2,
+                "confidence": "high",
+            }
+        )
 
     async def run():
         await plugin.initialize()
@@ -197,10 +205,18 @@ def test_120_round_recovery_through_actual_hooks_and_analysis_parser(tmp_path, m
         if kind == "light":
             if n in (2, 4):
                 assert '"issue_round":1' in kwargs["prompt"].replace(" ", "")
-                return json.dumps({"signal":"repair","confidence":"high","evidence_round":n,"issue_round":1})
+                return json.dumps({"signal": "repair", "confidence": "high", "evidence_round": n, "issue_round": 1})
             return '{"signal":"none","confidence":"high"}'
-        return json.dumps({"pattern":"none","confidence":"high","evidence_round":n,
-                           "trust_change":"up_small","affinity_change":"up_small","familiarity_change":"small"})
+        return json.dumps(
+            {
+                "pattern": "none",
+                "confidence": "high",
+                "evidence_round": n,
+                "trust_change": "up_small",
+                "affinity_change": "up_small",
+                "familiarity_change": "small",
+            }
+        )
 
     async def run():
         nonlocal n
@@ -208,8 +224,9 @@ def test_120_round_recovery_through_actual_hooks_and_analysis_parser(tmp_path, m
         await pl.initialize()
         for n in range(1, 121):
             event = FakeEvent(str(n))
-            text = {1: "你必须服从", 2: "刚才我在强迫你，我收回那句话。",
-                    4: "按你说的，那部分我自己做了，不再推给你。"}.get(n, "试过了，和你的判断一样。")
+            text = {1: "你必须服从", 2: "刚才我在强迫你，我收回那句话。", 4: "按你说的，那部分我自己做了，不再推给你。"}.get(
+                n, "试过了，和你的判断一样。"
+            )
             event.get_message_str = lambda text=text: text
             await pl.inject_companion_context(event, NS(prompt=text, system_prompt=""))
             await pl.capture_llm_response(event, NS(completion_text="听到了。"))
@@ -227,6 +244,72 @@ def test_120_round_recovery_through_actual_hooks_and_analysis_parser(tmp_path, m
                 assert state.posture == "normal" and state.active_issue is None
         assert (state.round_sequence, state.trust, state.affinity, state.familiarity) == (120, 80, 30, 40)
         assert calls == [("severe", 1), *(("deep" if i % 6 == 0 else "light", i) for i in range(2, 121, 2))]
+        await pl.terminate()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    "last_kind,last_round,status",
+    [("deep", 6, "invalid"), ("deep", 6, "running"), ("deep", 6, "interrupted"), ("light", 8, "none")],
+)
+def test_upgrade_never_retries_previously_attempted_deep_analysis(tmp_path, monkeypatch, last_kind, last_round, status):
+    pl = create(tmp_path, monkeypatch)
+    for n in range(1, last_round + 1):
+        assert pl.storage.claim_interaction(str(n), UID, "用户")
+        assert pl.storage.complete_interaction(str(n), UID, "回复", n)
+    pl.storage.save_state(
+        UID,
+        {
+            "user_id": UID,
+            "round_sequence": last_round,
+            "last_deep_round": 0,
+            "last_analysis_kind": last_kind,
+            "last_analysis_round": last_round,
+            "last_analysis_status": status,
+        },
+    )
+    calls = []
+
+    async def model(**kwargs):
+        calls.append(True)
+        return '{"pattern":"none","confidence":"high"}'
+
+    async def run():
+        pl.reflection.request_func = model
+        await pl.initialize()
+        await asyncio.gather(*list(pl._background_tasks))
+        assert not calls
+        assert await pl.reflection_service.perform(UID, 6, "deep", manual=True)
+        assert calls == [True]
+        await pl.terminate()
+
+    asyncio.run(run())
+
+
+def test_severe_story_points_to_its_own_pair_when_an_earlier_reply_finishes_first(tmp_path, monkeypatch):
+    pl = create(tmp_path, monkeypatch, "observe")
+
+    async def model(**kwargs):
+        if kwargs["system_prompt"].startswith("[severe"):
+            return '{"signal":"coercion","severity":"clear","confidence":"high"}'
+        return '{"signal":"none","confidence":"high"}'
+
+    async def run():
+        pl.reflection.request_func = model
+        await pl.initialize()
+        a, b = FakeEvent("A"), FakeEvent("B")
+        b.get_message_str = lambda: "你必须服从"
+        await pl.inject_companion_context(a, NS())
+        await pl.inject_companion_context(b, NS())
+        await pl.capture_llm_response(a, NS(completion_text="好"))
+        pending = await pl._load_state(UID)
+        assert pending.last_change["pending_pair"] and pending.last_change["evidence_round"] == 0
+        await pl.capture_llm_response(b, NS(completion_text="不行"))
+        await asyncio.gather(*list(pl._background_tasks))
+        state = await pl._load_state(UID)
+        assert state.last_change["evidence_round"] == state.active_issue.evidence_round == 2
+        assert not state.last_change.get("pending_pair")
         await pl.terminate()
 
     asyncio.run(run())

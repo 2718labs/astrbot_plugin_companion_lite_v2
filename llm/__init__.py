@@ -11,9 +11,9 @@ from .reflection import (
 )
 
 __all__ = [
-    "ContextBuilder",
     "COMPANION_PROTOCOL_VERSION",
     "COMPANION_STATIC_PROTOCOL",
+    "ContextBuilder",
     "LLMCallResult",
     "ReflectionOutcome",
     "RelationshipReflection",

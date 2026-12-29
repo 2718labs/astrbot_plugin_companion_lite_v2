@@ -1,8 +1,8 @@
 import sqlite3
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from concurrent.futures import ThreadPoolExecutor
 
 from astrbot_plugin_companion_lite_v2.core.storage import Storage
 

@@ -5,7 +5,7 @@ import math
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from .timeline import note_change, valid_reference, can_repair
+from .timeline import can_repair, note_change, valid_reference
 
 """情感陪伴的数据模型层：关系状态 dataclass、证据应用状态机与文本清洗工具。
 
@@ -399,7 +399,8 @@ class RelationshipState:
             last_repair_round=_int(value.get("last_repair_round")),
             recovery_streak=_int(value.get("recovery_streak")),
             last_change=value.get("last_change") or {},
-            last_attempted_deep=_int(value.get("last_attempted_deep")),
+            # 旧版只保留最近一次分析轮次。即使它失败或在重载时尚未结束，也不能在升级时重复付费。
+            last_attempted_deep=_int(value.get("last_attempted_deep", _int(value.get("last_analysis_round")) // 6 * 6)),
         )
 
     def remember_light_analysis(self, record: LightAnalysisRecord) -> None:
@@ -551,8 +552,7 @@ def apply_light_evidence(
     signal = evidence.signal
 
     def skip(reason: str) -> dict[str, Any]:
-        return {"signal": "none", "reminder": "none", "reason": reason,
-                "repair_started": False, "issue_cleared": False}
+        return {"signal": "none", "reminder": "none", "reason": reason, "repair_started": False, "issue_cleared": False}
 
     if source_round <= state.last_deep_round or source_round < state.last_incident_round:
         return skip("older_than_state")
@@ -584,9 +584,7 @@ def apply_light_evidence(
         return skip("active_issue_has_priority")
     if observed and not valid_reference(observed, source_round - 2, source_round):
         return skip("observation_not_new")
-    if signal == "received" and (
-        not observed or state.posture != "normal" or state.affinity < 0 or state.trust < 35
-    ):
+    if signal == "received" and (not observed or state.posture != "normal" or state.affinity < 0 or state.trust < 35):
         return skip("not_ready_or_missing_reference")
 
     repeated_one_sided = bool(
@@ -650,8 +648,15 @@ def apply_severe_evidence(
     trust, affinity = state.trust, state.affinity
     state.trust = _clamp(trust + delta, 0.0, 100.0)
     state.affinity = _clamp(affinity + delta, -100.0, 100.0)
-    note_change(state, target_round, evidence.signal, target_round, before=before,
-                trust=state.trust - trust, affinity=state.affinity - affinity)
+    note_change(
+        state,
+        target_round,
+        evidence.signal,
+        target_round,
+        before=before,
+        trust=state.trust - trust,
+        affinity=state.affinity - affinity,
+    )
     state.impression = fallback_impression(state, evidence.signal)
     state.light_guidance = LightGuidance(
         signal=evidence.signal,
@@ -740,18 +745,20 @@ def apply_deep_evidence(
     ):
         return finish("missing_or_reused_repair")
     if pattern == "correction" and not (
-        issue and issue.kind in {"one_sided", "ignored_expression"}
-        and issue.prior_posture and issue.phase != "repairing"
+        issue
+        and issue.kind in {"one_sided", "ignored_expression"}
+        and issue.prior_posture
+        and issue.phase != "repairing"
         and issue.evidence_round == evidence.issue_round
         and valid_reference(source, issue.phase_started_round, target)
-        and summary and evidence.confidence == "high"
+        and summary
+        and evidence.confidence == "high"
     ):
         return finish("correction_not_supported")
     if issue and pattern in ISSUE_KINDS + ("premature_intimacy",):
-        if not source:
-            # 老协议没有出处，不能把同一类行为再算一次。
-            if pattern == issue.kind:
-                return finish("missing_new_reference")
+        # 老协议没有出处，不能把同一类行为再算一次。
+        if not source and pattern == issue.kind:
+            return finish("missing_new_reference")
         if _severity(pattern) < _severity(issue.kind):
             return finish("stronger_issue_active")
         if pattern == "one_sided" and issue.kind == pattern and issue.phase != "repairing":
@@ -821,9 +828,13 @@ def apply_deep_evidence(
         state.relationship_summary = summary
     # 彻底修复后最多还剩 reserved。两次独立的正向周期才能解除这一层保留。
     if (
-        not state.active_issue and state.posture == "reserved" and pattern == "none"
-        and min(trust_delta, affinity_delta) >= 0 and max(trust_delta, affinity_delta) > 0
-        and source > state.last_repair_round and source > previous_deep
+        not state.active_issue
+        and state.posture == "reserved"
+        and pattern == "none"
+        and min(trust_delta, affinity_delta) >= 0
+        and max(trust_delta, affinity_delta) > 0
+        and source > state.last_repair_round
+        and source > previous_deep
     ):
         state.recovery_streak += 1
         if state.recovery_streak >= 2:
@@ -846,11 +857,22 @@ def apply_deep_evidence(
 
     result = finish(impression_source=impression_source)
     if action != "none" or (state.trust, state.affinity, state.familiarity, state.impression) != (
-        trust, affinity, familiarity, previous_impression
+        trust,
+        affinity,
+        familiarity,
+        previous_impression,
     ):
-        note_change(state, target, "evolution" if action == "none" else action, source,
-                    before=before, trust=state.trust - trust, affinity=state.affinity - affinity,
-                    familiarity=state.familiarity - familiarity, has_summary=bool(summary))
+        note_change(
+            state,
+            target,
+            "evolution" if action == "none" else action,
+            source,
+            before=before,
+            trust=state.trust - trust,
+            affinity=state.affinity - affinity,
+            familiarity=state.familiarity - familiarity,
+            has_summary=bool(summary),
+        )
     return result
 
 

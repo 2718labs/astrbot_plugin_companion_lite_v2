@@ -121,9 +121,7 @@ class CommandsController:
         if confirmation != "确认":
             self._claims = {key: v for key, v in self._claims.items() if v[2] > now}
             self._claims[umo] = (owner, revision, now + 60)
-            yield event.plain_result(
-                f"将本窗口旧档案的消息和关系归给「{owner}」。确认归属无误后，60 秒内发送 /clv2_claim 确认。"
-            )
+            yield event.plain_result(f"将本窗口旧档案的消息和关系归给「{owner}」。确认归属无误后，60 秒内发送 /clv2_claim 确认。")
             return
         claim = self._claims.pop(umo, None)
         if not claim or claim[:2] != (owner, revision) or claim[2] < now:

@@ -1,5 +1,6 @@
 import asyncio
 from types import SimpleNamespace
+from typing import ClassVar
 
 from astrbot.api.platform import MessageType
 
@@ -183,7 +184,7 @@ def test_debug_identity_parts_preserve_colons_inside_session_id():
 
 def test_debug_actions_accept_user_id_from_json_body(tmp_path, monkeypatch):
     class FakeRequest:
-        query = {}
+        query: ClassVar[dict] = {}
 
         async def json(self, _default=None):
             return {"user_id": "botname:FriendMessage:100000001"}
@@ -473,7 +474,9 @@ def test_initialize_recovers_latest_unobserved_light_round(tmp_path, monkeypatch
     plugin = main_impl.CompanionLiteV2Plugin(FakeContext(), {})
     plugin._save_state(RelationshipState(user_id="test:private:user", round_sequence=4))
     scheduled = []
-    plugin.reflection_service.enqueue = lambda user_id, target_round, kind: scheduled.append((user_id, target_round, kind)) or True
+    plugin.reflection_service.enqueue = lambda user_id, target_round, kind: (
+        scheduled.append((user_id, target_round, kind)) or True
+    )
 
     async def run():
         await plugin.initialize()
@@ -503,6 +506,7 @@ def test_web_api_guard_returns_json_error_on_exception(tmp_path, monkeypatch):
     monkeypatch.setattr(web_mod, "json_response", lambda payload: payload)
     plugin = main_impl.CompanionLiteV2Plugin(FakeContext(), {})
     try:
+
         async def boom():
             raise RuntimeError("boom")
 
@@ -644,9 +648,7 @@ def test_silence_event_recorded_with_clamped_duration(tmp_path, monkeypatch):
     assert state.silence_count == 1
     assert state.last_silence_event["target_id"] == "user"
     assert state.last_silence_event["duration_minutes"] == 15
-    assert all(
-        "<ignore" not in str(item.get("content") or "") for item in messages
-    ), "入库文本不应包含拒答标签"
+    assert all("<ignore" not in str(item.get("content") or "") for item in messages), "入库文本不应包含拒答标签"
 
 
 def test_unmanaged_legacy_silence_plugin_does_not_inject(tmp_path, monkeypatch):
@@ -750,7 +752,7 @@ def test_per_umo_toggle_requires_existing_state_and_survives_reset(tmp_path, mon
 
 def test_enabled_api_uses_json_body_and_supports_disable_then_enable(tmp_path, monkeypatch):
     class FakeRequest:
-        query = {}
+        query: ClassVar[dict] = {}
 
         def __init__(self):
             self.body = {}
@@ -804,7 +806,7 @@ def test_legacy_reset_path_decodes_chinese_umo_without_creating_alias(tmp_path, 
 
 def test_reset_rejects_unknown_umo_instead_of_creating_state(tmp_path, monkeypatch):
     class FakeRequest:
-        query = {}
+        query: ClassVar[dict] = {}
 
         async def json(self, _default=None):
             return {"user_id": "botname%3Aunknown"}

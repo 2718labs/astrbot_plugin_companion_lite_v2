@@ -1,4 +1,5 @@
 """Administrative operation tests: unit of work is a profile revision."""
+
 import asyncio
 from types import SimpleNamespace as NS
 
@@ -6,7 +7,7 @@ import pytest
 
 from astrbot_plugin_companion_lite_v2.core import web as web_mod
 from astrbot_plugin_companion_lite_v2.core.models import RelationshipState
-from astrbot_plugin_companion_lite_v2.tests.test_main_modes import main_impl, FakeContext
+from astrbot_plugin_companion_lite_v2.tests.test_main_modes import FakeContext, main_impl
 
 
 @pytest.fixture
@@ -113,6 +114,7 @@ def test_reading_unknown_session_never_creates_profile(seeded):
     request.data["user_id"] = "new"
     assert asyncio.run(pl.webui.api_state())["error"] == "unknown_umo"
     assert not pl.storage.has_state("new")
+
 
 def test_disable_interrupts_preview_after_one_in_flight_call(seeded):
     pl, _, calls = seeded

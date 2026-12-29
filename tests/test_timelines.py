@@ -1,4 +1,5 @@
 """Replay ordered evidence. These cases exercise transitions, not just prompt snapshots."""
+
 import pytest
 
 from astrbot_plugin_companion_lite_v2.core.models import (
@@ -25,8 +26,16 @@ def pair(state):
 def test_unconfirmed_output_cannot_change_attitude_through_numeric_or_text_fields(pattern):
     state = RelationshipState("u", relationship_summary="旧摘要")
     result = deep(
-        state, 6, pattern, confidence="low", familiarity_change="clear", trust_change="strong_down",
-        affinity_change="strong_down", relationship_summary="未经确认", impression_operation="revise", impression="未经确认"
+        state,
+        6,
+        pattern,
+        confidence="low",
+        familiarity_change="clear",
+        trust_change="strong_down",
+        affinity_change="strong_down",
+        relationship_summary="未经确认",
+        impression_operation="revise",
+        impression="未经确认",
     )
     assert pair(state) == (50, 0)
     assert state.familiarity == 0 and state.relationship_summary == "旧摘要"
@@ -71,10 +80,17 @@ def test_targeted_correction_removes_only_the_misread_effect():
     assert restored.last_change["action"] == "correction"
 
 
-@pytest.mark.parametrize("overrides", [
-    {"issue_round": 4}, {"evidence_round": 0}, {"evidence_round": 5},
-    {"evidence_round": 13}, {"confidence": "medium"}, {"relationship_summary": ""},
-])
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"issue_round": 4},
+        {"evidence_round": 0},
+        {"evidence_round": 5},
+        {"evidence_round": 13},
+        {"confidence": "medium"},
+        {"relationship_summary": ""},
+    ],
+)
 def test_correction_requires_specific_new_counterevidence(overrides):
     state = RelationshipState("u")
     deep(state, 6, "one_sided", evidence_round=5)

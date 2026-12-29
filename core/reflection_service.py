@@ -35,10 +35,9 @@ class ReflectionService:
         if added:
             queue.append(item)
             queue.sort(key=lambda value: (value[0], value[1] != "deep"))
-            logger.info(
-                "[CLV2] 已调度%s分析 user=%s round=%s",
+            logger.debug(
+                "[CLV2] 已调度%s分析 round=%s",
                 "轻" if kind == "light" else "深",
-                user_id,
                 target_round,
             )
         task = self.tasks.get(user_id)
@@ -56,11 +55,7 @@ class ReflectionService:
         if self.tasks.get(user_id) is task:
             self.tasks.pop(user_id, None)
         if not task.cancelled() and task.exception():
-            logger.warning(
-                "[CLV2] 反思任务异常 user=%s: %s",
-                user_id,
-                task.exception(),
-            )
+            logger.warning("[CLV2] 反思任务异常: %s", type(task.exception()).__name__)
 
     async def worker(self, user_id: str) -> None:
         """串行消费该用户的反思队列，直至队列清空或插件停止。"""
@@ -102,7 +97,8 @@ class ReflectionService:
         """取当前六轮周期内截至目标轮的最多四个完整来回。"""
         first = max(state.last_deep_round, target_round - target_round % 6)
         return [
-            message for message in self.plugin.storage.get_completed_rounds(user_id, 4, target_round)
+            message
+            for message in self.plugin.storage.get_completed_rounds(user_id, 4, target_round)
             if message["completed_round"] > first
         ]
 
@@ -192,9 +188,8 @@ class ReflectionService:
                         )
                     self.plugin._save_state(latest)
             logger.warning(
-                "[CLV2] %s分析无有效结果 user=%s round=%s",
+                "[CLV2] %s分析无有效结果 round=%s",
                 "轻" if kind == "light" else "深",
-                user_id,
                 target_round,
             )
             return False
@@ -237,8 +232,7 @@ class ReflectionService:
             else:
                 if target_round <= latest.last_deep_round:
                     logger.info(
-                        "[CLV2] 深分析结果已过期 user=%s round=%s last_deep_round=%s",
-                        user_id,
+                        "[CLV2] 深分析结果已过期 round=%s last_deep_round=%s",
                         target_round,
                         latest.last_deep_round,
                     )
@@ -254,9 +248,7 @@ class ReflectionService:
                 latest.last_analysis_status = "none" if rejected else "applied"
                 latest.last_analysis_signal = decision["pattern"]
                 latest.last_analysis_confidence = evidence.confidence
-                latest.last_analysis_note = (
-                    "没有足够的新证据改变现有判断。" if rejected else "已按本周期的有效证据更新关系档案。"
-                )
+                latest.last_analysis_note = "没有足够的新证据改变现有判断。" if rejected else "已按本周期的有效证据更新关系档案。"
             trace = dict(outcome.trace)
             trace["code_decision"] = decision
             latest.last_analysis_trace = trace
@@ -264,14 +256,11 @@ class ReflectionService:
             latest.last_analysis_round = target_round
             latest.last_analysis_at = analyzed_at if kind == "light" else time.time()
             self.plugin._save_state(latest)
-        logger.info(
-            "[CLV2] %s分析完成 user=%s round=%s status=%s signal=%s confidence=%s",
+        logger.debug(
+            "[CLV2] %s分析完成 round=%s status=%s",
             "轻" if kind == "light" else "深",
-            user_id,
             target_round,
             latest.last_analysis_status,
-            latest.last_analysis_signal or "-",
-            latest.last_analysis_confidence or "-",
         )
         return True
 

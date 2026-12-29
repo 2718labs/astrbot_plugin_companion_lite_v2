@@ -14,7 +14,6 @@ from astrbot_plugin_companion_lite_v2.core.silence_bridge import SilenceBridgeCo
 from astrbot_plugin_companion_lite_v2.core.webui import WebUIController
 from astrbot_plugin_companion_lite_v2.main import CompanionLiteV2Plugin
 
-
 POLITE_SILENCE_NAME = "astrbot_plugin_polite_silence"
 
 
@@ -162,7 +161,7 @@ def test_should_inject_silence_hold_boundary_guidance():
             reminder="hold_boundary",
             source_round=1,
             expires_after_round=3,
-        )
+        ),
     )
     assert SilenceBridgeController.should_inject_silence(state) is True
 
@@ -504,3 +503,21 @@ def test_reloaded_bridge_switches_owner_without_overriding_manual_edit():
     asyncio.run(bridge.sync())
     assert not bridge.managed and bridge.payload()["manual_override"]
     assert current.config["trigger_percent_private"] == 8
+
+
+def test_failed_bridge_save_does_not_leave_a_pending_toggle(monkeypatch):
+    context, _ = _silence_context(30)
+    plugin = _plugin(context, V2Config())
+    original = {"bridge_polite_silence": False, "silence_ignore_prompt": "原有模板"}
+    plugin.raw_config = _RawConfig(Silence_Bridge_Settings=original)
+    plugin.silence_bridge.sync = AsyncMock()
+
+    def fail():
+        raise OSError("storage unavailable")
+
+    plugin.raw_config.save_config = fail
+    monkeypatch.setattr(web_mod, "request", _FakeRequest({"enabled": True}))
+    assert _payload(asyncio.run(plugin.webui.api_silence_bridge())) == {"error": "save_failed"}
+    assert plugin.raw_config["Silence_Bridge_Settings"] == original
+    assert not plugin.plugin_config.bridge_polite_silence
+    plugin.silence_bridge.sync.assert_not_awaited()

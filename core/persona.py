@@ -102,8 +102,8 @@ class PersonaService:
             if not persona_id or persona_id == "[%None]":
                 return PersonaResolution(source="default", error="persona_missing")
             return PersonaResolution(persona_id, "default", prompt=self._prompt(default_persona))
-        except Exception as exc:
-            logger.debug("[CLV2] 人格解析失败 user=%s error=%s", umo, exc)
+        except Exception as exc:  # noqa: BLE001 - 兼容旧宿主的人格服务，故障时不猜身份
+            logger.debug("[CLV2] 人格解析失败: %s", type(exc).__name__)
             return PersonaResolution(error="resolution_failed")
 
     async def validated_persona(self, persona_id: str, source: str) -> PersonaResolution:
@@ -121,8 +121,8 @@ class PersonaService:
                 if persona:
                     return PersonaResolution(candidate, source, prompt=self._prompt(persona))
                 return PersonaResolution(source=source, error="persona_not_found")
-            except Exception as exc:
-                logger.debug("[CLV2] 人格主查询失败 user=%s error=%s", candidate, exc)
+            except Exception as exc:  # noqa: BLE001 - 兼容旧宿主的人格服务，故障时不猜身份
+                logger.debug("[CLV2] 人格主查询失败: %s", type(exc).__name__)
                 return PersonaResolution(source=source, error="persona_lookup_failed")
         getter = getattr(persona_manager, "get_persona", None)
         if callable(getter):
@@ -130,8 +130,8 @@ class PersonaService:
                 persona = await getter(candidate)
                 if persona:
                     return PersonaResolution(candidate, source, prompt=self._prompt(persona))
-            except Exception as exc:
-                logger.debug("[CLV2] 人格回退查询失败 user=%s error=%s", candidate, exc)
+            except Exception as exc:  # noqa: BLE001 - 兼容旧宿主的人格服务，故障时不猜身份
+                logger.debug("[CLV2] 人格回退查询失败: %s", type(exc).__name__)
         return PersonaResolution(source=source, error="persona_not_found")
 
     @staticmethod

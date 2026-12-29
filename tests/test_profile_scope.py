@@ -1,4 +1,5 @@
 """Synthetic host sessions only: no actual model, account or running bot."""
+
 import asyncio
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock

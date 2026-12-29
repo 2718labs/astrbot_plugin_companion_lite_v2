@@ -24,7 +24,7 @@ try:
 except ImportError:
 
     def get_astrbot_data_path() -> str:
-        return str(Path(".").resolve())
+        return str(Path.cwd())
 
 
 from .config import load_config
@@ -46,7 +46,6 @@ from .llm import (
     RelationshipReflection,
     detect_severe_candidate,
 )
-
 
 SYSTEM_COMMAND_RE = re.compile(r"(?:^|\s)/[A-Za-z0-9_\-\u4e00-\u9fff]+(?:\s|$)")
 PROFILE_EXTRA = "_companion_lite_v2_profile"
@@ -178,7 +177,7 @@ class CompanionLiteV2Plugin(Star):
         except TimeoutError:
             logger.warning("[CLV2] 分析LLM调用超时（%s秒）", timeout_seconds)
             return LLMCallResult(error="timeout")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - 提供商异常不得中断聊天或输出原始请求
             logger.warning("[CLV2] 反思LLM调用失败: %s", type(exc).__name__)
             return LLMCallResult(error=type(exc).__name__)
 
@@ -278,7 +277,7 @@ class CompanionLiteV2Plugin(Star):
         message_id = str(getattr(message_obj, "message_id", "") or "").strip()
         if message_id:
             umo, _ = self.storage.profile_owner(user_id)
-            digest = hashlib.sha256(f"{umo}\0{message_id}".encode("utf-8")).hexdigest()
+            digest = hashlib.sha256(f"{umo}\0{message_id}".encode()).hexdigest()
             return f"message:{digest}"
         if hasattr(event, "get_extra"):
             existing = str(event.get_extra(INTERACTION_KEY_EXTRA, "") or "")
@@ -395,6 +394,9 @@ class CompanionLiteV2Plugin(Star):
                 decision = apply_severe_evidence(state, outcome.value, next_round)
                 if decision["applied"]:
                     state.incident_interaction = interaction_key
+                    if interaction_key:
+                        # 此时的轮号只是预计值。其他问答可能先结束，不能引用其原话。
+                        state.last_change.update({"pending_pair": True, "evidence_round": 0})
                 trace["code_decision"] = decision
             state.last_precheck_trace = trace
             self._save_state(state)
@@ -522,16 +524,16 @@ class CompanionLiteV2Plugin(Star):
                     state.active_issue.evidence_round = next_round
                     state.active_issue.phase_started_round = next_round
                     if state.last_change.get("action") == state.active_issue.kind:
+                        state.last_change.pop("pending_pair", None)
                         state.last_change.update({"round": next_round, "evidence_round": next_round})
             if self.silence_bridge.managed:
                 event_info = self.silence_bridge.extract_ignore_event(raw_assistant_text)
                 if (
-                    event_info is not None and self.silence_bridge.resolve_polite_silence() is self.silence_bridge.instance
+                    event_info is not None
+                    and self.silence_bridge.resolve_polite_silence() is self.silence_bridge.instance
                     and event_info["target_id"] == self._event_value(event, "get_sender_id").replace('"', "'")
                 ):
-                    event_info["duration_minutes"] = self.silence_bridge.clamp_duration(
-                        event_info["duration_minutes"]
-                    )
+                    event_info["duration_minutes"] = self.silence_bridge.clamp_duration(event_info["duration_minutes"])
                     event_info["source_round"] = next_round
                     event_info["created_at"] = time.time()
                     state.last_silence_event = event_info
@@ -603,6 +605,6 @@ class CompanionLiteV2Plugin(Star):
             else:
                 parts.append(part)
             return True
-        except Exception as exc:
-            logger.debug("[CLV2] 追加额外用户内容失败 error=%s", exc)
+        except (AttributeError, TypeError, ValueError, RuntimeError) as exc:
+            logger.debug("[CLV2] 追加额外用户内容失败: %s", type(exc).__name__)
             return False

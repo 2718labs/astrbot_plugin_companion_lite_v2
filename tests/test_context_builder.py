@@ -533,12 +533,7 @@ def test_state_matrix_keeps_fields_and_cross_tag_semantics_coherent(feeling):
                 "hold_boundary",
             }
         )
-        constrained = (
-            unresolved_issue
-            or posture in {"reserved", "guarded", "disengaged"}
-            or affinity < 0
-            or trust < 35
-        )
+        constrained = unresolved_issue or posture in {"reserved", "guarded", "disengaged"} or affinity < 0 or trust < 35
         if constrained or negative_light:
             assert "<感受>无已形成的明确感受</感受>" not in context
         if unresolved_issue:
@@ -561,11 +556,7 @@ def test_state_matrix_keeps_fields_and_cross_tag_semantics_coherent(feeling):
             relationship = context.split("<关系>", 1)[1].split("</关系>", 1)[0]
             assert "好感" not in relationship
             assert "偏爱" not in relationship
-        if role == "bonded" and (
-            unresolved_issue
-            or negative_light
-            or posture in {"guarded", "disengaged"}
-        ):
+        if role == "bonded" and (unresolved_issue or negative_light or posture in {"guarded", "disengaged"}):
             relationship = context.split("<关系>", 1)[1].split("</关系>", 1)[0]
             assert "优先" in relationship
         assert "。。" not in context

@@ -246,9 +246,7 @@ class Storage:
                             """,
                             (profile_id,),
                         )
-                        cursor.execute(
-                            "DELETE FROM pending_interaction WHERE user_id=? AND status='pending'", (profile_id,)
-                        )
+                        cursor.execute("DELETE FROM pending_interaction WHERE user_id=? AND status='pending'", (profile_id,))
                 cursor.execute("COMMIT")
             except Exception:
                 # 先回滚再 re-raise，保证事务一致性

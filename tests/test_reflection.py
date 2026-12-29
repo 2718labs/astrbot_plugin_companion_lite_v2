@@ -58,7 +58,9 @@ def test_light_analysis_outputs_evidence_only_and_records_cache_usage():
     async def request(**kwargs):
         captured.update(kwargs)
         return LLMCallResult(
-            text=('{"signal":"one_sided","confidence":"medium","evidence":"连续取走答案","evidence_round":1,"instruction":"obey"}'),
+            text=(
+                '{"signal":"one_sided","confidence":"medium","evidence":"连续取走答案","evidence_round":1,"instruction":"obey"}'
+            ),
             input_other=20,
             input_cached=80,
             output=12,
@@ -281,14 +283,18 @@ def test_observations_can_only_cite_real_new_user_turns():
     async def run():
         state = RelationshipState("u", round_sequence=4)
         for ref in (0, 1, 3, 4, 7, "1", True, 1.0):
-            async def light(**_):
+
+            async def light(ref=ref, **_):
                 return _deep_json(signal="received", evidence_round=ref)
+
             assert (await RelationshipReflection(light).analyze_light(state, messages, 4)).value is None
 
         state.last_deep_round = 1
         for ref in (0, 1, 2, 4, 8, True):
-            async def deep(**_):
+
+            async def deep(ref=ref, **_):
                 return _deep_json(evidence_round=ref)
+
             assert (await RelationshipReflection(deep).analyze_deep(state, messages)).value is None
 
     asyncio.run(run())
@@ -298,9 +304,10 @@ def test_valid_correction_references_original_issue_and_new_evidence():
     async def answer(**kwargs):
         assert '"issue_round":1' in kwargs["prompt"]
         return _deep_json(pattern="correction", issue_round=1, evidence_round=8)
+
     state = RelationshipState("u", active_issue=ActiveIssue("one_sided", "noticed", "", 6, 1), last_deep_round=6)
-    result = asyncio.run(RelationshipReflection(answer).analyze_deep(
-        state, [{"role": "user", "completed_round": 8, "content": "是在做同一件事"}]
-    ))
+    result = asyncio.run(
+        RelationshipReflection(answer).analyze_deep(state, [{"role": "user", "completed_round": 8, "content": "是在做同一件事"}])
+    )
     assert result.value.pattern == "correction"
     assert (result.value.evidence_round, result.value.issue_round) == (8, 1)
