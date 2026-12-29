@@ -6,6 +6,9 @@ import time
 from astrbot.api import logger
 
 from .models import (
+    LightAnalysisRecord,
+    RelationshipState,
+    analysis_kind_for_round,
     apply_deep_evidence,
     apply_light_evidence,
 )
@@ -72,25 +75,47 @@ class ReflectionService:
         async with self.plugin._analysis_lock(user_id):
             return await self.perform_locked(user_id, target_round, kind)
 
+    async def ensure_latest_before_context(self, user_id: str) -> bool:
+        """下一轮编译上下文前，确保上一完整偶数轮的轻/深分析已经落库。"""
+        state = await self.plugin._load_state(user_id)
+        target_round = state.round_sequence
+        kind = analysis_kind_for_round(target_round)
+        if kind is None:
+            return True
+        return await self.perform(user_id, target_round, kind)
+
+    def light_messages(
+        self,
+        user_id: str,
+        target_round: int,
+        state: RelationshipState,
+    ) -> list[dict]:
+        """取当前六轮周期内截至目标轮的最多四个完整来回。"""
+        messages = self.plugin.storage.get_recent_messages(
+            user_id,
+            limit=8,
+            up_to_round=target_round,
+            completed_only=True,
+        )
+        return [
+            message
+            for message in messages
+            if state.last_deep_round < int(message.get("completed_round") or 0) <= target_round
+        ]
+
     async def _prepare(self, user_id: str, target_round: int, kind: str):
         """取消息并做前置检查；返回 (messages, relationship_role, already_done)。"""
         if not self.plugin.storage.is_user_enabled(user_id):
-            return [], "", False
-        if kind == "deep":
-            messages = self.plugin.storage.get_recent_messages(
-                user_id,
-                limit=20,
-                up_to_round=target_round,
-                completed_only=True,
-            )
-        else:
-            messages = self.plugin.storage.get_completed_rounds(user_id, 2, up_to_round=target_round)
-        if len(messages) < 2:
             return [], "", False
         state = await self.plugin._load_state(user_id)
         if kind == "deep" and state.last_deep_round >= target_round:
             return [], "", True
         if kind == "light" and target_round <= state.last_deep_round:
+            return [], "", True
+        if kind == "light" and any(
+            item.source_round >= target_round and item.status in {"signal", "none"}
+            for item in state.light_analysis_history
+        ):
             return [], "", True
         if (
             kind == "light"
@@ -99,6 +124,17 @@ class ReflectionService:
             and state.last_analysis_status in {"signal", "none"}
         ):
             return [], "", True
+        if kind == "deep":
+            messages = self.plugin.storage.get_recent_messages(
+                user_id,
+                limit=20,
+                up_to_round=target_round,
+                completed_only=True,
+            )
+        else:
+            messages = self.light_messages(user_id, target_round, state)
+        if len(messages) < 2:
+            return [], "", False
         persona_resolution = await self.plugin.persona.resolve_persona_id(user_id)
         relationship_role = self.plugin.persona.relationship_role(state, persona_resolution)
         return messages, relationship_role, False
@@ -112,7 +148,7 @@ class ReflectionService:
             latest.last_analysis_status = "running"
             latest.last_analysis_signal = ""
             latest.last_analysis_confidence = ""
-            latest.last_analysis_note = "正在检查最近两个完整来回" if kind == "light" else "正在综合近期关系状态"
+            latest.last_analysis_note = "正在累计检查本周期完整来回" if kind == "light" else "正在综合近期关系状态"
             latest.last_analysis_at = time.time()
             self.plugin._save_state(latest)
             return latest
@@ -130,10 +166,20 @@ class ReflectionService:
             async with self.plugin._response_lock(user_id):
                 latest = await self.plugin._load_state(user_id)
                 if latest.last_analysis_kind == kind and latest.last_analysis_round == target_round:
+                    now = time.time()
                     latest.last_analysis_status = "invalid"
                     latest.last_analysis_note = "模型返回为空、调用失败或输出格式不符合约定"
                     latest.last_analysis_trace = outcome.trace
-                    latest.last_analysis_at = time.time()
+                    latest.last_analysis_at = now
+                    if kind == "light":
+                        latest.remember_light_analysis(
+                            LightAnalysisRecord(
+                                source_round=target_round,
+                                status="invalid",
+                                analyzed_at=now,
+                                prompt_version=str(outcome.trace.get("prompt_version") or ""),
+                            )
+                        )
                     self.plugin._save_state(latest)
             logger.warning(
                 "[CLV2] %s分析无有效结果 user=%s round=%s",
@@ -163,6 +209,20 @@ class ReflectionService:
                 latest.last_analysis_note = (
                     "未发现需要提醒主人格的关系信号" if evidence.signal == "none" else "模型只提交关系证据，提醒由代码生成"
                 )
+                analyzed_at = time.time()
+                latest.remember_light_analysis(
+                    LightAnalysisRecord(
+                        source_round=target_round,
+                        status=latest.last_analysis_status,
+                        signal=evidence.signal,
+                        confidence=evidence.confidence,
+                        evidence=evidence.evidence,
+                        reminder=str(decision.get("reminder") or ""),
+                        analyzed_at=analyzed_at,
+                        prompt_version=str(outcome.trace.get("prompt_version") or ""),
+                        code_decision=decision,
+                    )
+                )
             else:
                 if target_round <= latest.last_deep_round:
                     logger.info(
@@ -188,7 +248,7 @@ class ReflectionService:
             latest.last_analysis_trace = trace
             latest.last_analysis_kind = kind
             latest.last_analysis_round = target_round
-            latest.last_analysis_at = time.time()
+            latest.last_analysis_at = analyzed_at if kind == "light" else time.time()
             self.plugin._save_state(latest)
         logger.info(
             "[CLV2] %s分析完成 user=%s round=%s status=%s signal=%s confidence=%s",

@@ -10,6 +10,7 @@ from astrbot.api import logger
 from .. import __version__
 from ..config import load_config
 from .models import (
+    LightAnalysisRecord,
     RelationshipState,
     analysis_kind_for_round,
     apply_deep_evidence,
@@ -18,6 +19,14 @@ from .models import (
 from .persona import PersonaResolution
 from .protocol import COMPANION_PROTOCOL_VERSION
 from . import web as web_mod
+
+# 一次应用的三轴起点；不保存档位，不覆盖冲突或正式绑定。
+RELATIONSHIP_PRESETS = {
+    "stranger": (0.0, 50.0, 0.0),
+    "acquaintance": (20.0, 55.0, 5.0),
+    "familiar": (45.0, 65.0, 20.0),
+    "friend": (70.0, 75.0, 45.0),
+}
 
 PAGE_PREFIX = "/astrbot_plugin_companion_lite_v2/page"
 
@@ -89,6 +98,12 @@ class WebUIController:
             self._guarded(self.api_enabled),
             ["POST"],
             "Enable or disable V2 processing for an existing UMO",
+        )
+        context.register_web_api(
+            f"{PAGE_PREFIX}/preset",
+            self._guarded(self.api_preset),
+            ["POST"],
+            "Apply a relationship preset to an existing UMO",
         )
         context.register_web_api(
             f"{PAGE_PREFIX}/reflect",
@@ -209,6 +224,34 @@ class WebUIController:
         result = await self.set_user_enabled(user_id, enabled_value)
         return web_mod.json_response(result)
 
+    async def api_preset(self):
+        """读取一次性关系预设请求，拒绝未知档位与未建立的会话。"""
+        if web_mod.request is None:
+            return web_mod.json_response({"error": "request_unavailable"})
+        try:
+            body = await web_mod.request.json({})
+        except Exception:
+            return web_mod.json_response({"error": "invalid_request_body"})
+        if not isinstance(body, dict):
+            return web_mod.json_response({"error": "invalid_request_body"})
+        user_id = body.get("user_id")
+        if not isinstance(user_id, str) or not user_id.strip():
+            return web_mod.json_response({"error": "user_id_required"})
+        result = await self.apply_preset(user_id.strip(), body.get("preset"))
+        return web_mod.json_response(result)
+
+    async def apply_preset(self, user_id: str, preset: str) -> dict[str, Any]:
+        """与分析及消息写入串行，只修改三轴，后续互动照常演化。"""
+        if not isinstance(preset, str) or preset not in RELATIONSHIP_PRESETS:
+            return {"ok": False, "error": "invalid_preset"}
+        async with self.plugin._analysis_lock(user_id), self.plugin._response_lock(user_id):
+            if not self.plugin.storage.has_state(user_id):
+                return {"ok": False, "error": "unknown_umo", "user_id": user_id}
+            state = await self.plugin._load_state(user_id)
+            state.familiarity, state.trust, state.affinity = RELATIONSHIP_PRESETS[preset]
+            self.plugin._save_state(state)
+        return {"ok": True, "user_id": user_id, "preset": preset}
+
     async def api_reflect(self):
         """手动触发一次深度反思。"""
         user_id = await self.resolve_user_id()
@@ -217,8 +260,13 @@ class WebUIController:
         if not self.plugin.storage.is_user_enabled(user_id):
             return web_mod.json_response({"ok": False, "user_id": user_id, "error": "umo_disabled"})
         state = await self.plugin._load_state(user_id)
-        ok = await self.plugin.reflection_service.perform(user_id, state.round_sequence, "deep")
-        return web_mod.json_response({"ok": ok, "user_id": user_id})
+        target_round = (state.round_sequence // 6) * 6
+        if target_round <= 0:
+            return web_mod.json_response(
+                {"ok": False, "user_id": user_id, "error": "no_completed_deep_cycle"}
+            )
+        ok = await self.plugin.reflection_service.perform(user_id, target_round, "deep")
+        return web_mod.json_response({"ok": ok, "user_id": user_id, "target_round": target_round})
 
     async def api_rebuild(self):
         """observe 模式下按既有消息重建关系档案。"""
@@ -386,7 +434,7 @@ class WebUIController:
                         relationship_role=relationship_role,
                     )
                 else:
-                    messages = self.plugin.storage.get_completed_rounds(user_id, 2, up_to_round=target_round)
+                    messages = self.plugin.reflection_service.light_messages(user_id, target_round, rebuilt)
                     rebuilt.round_sequence = target_round
                     outcome = await self.plugin.reflection.analyze_light(
                         rebuilt,
@@ -418,6 +466,19 @@ class WebUIController:
                     )
                     signal = outcome.value.signal
                     confidence = outcome.value.confidence
+                    rebuilt.remember_light_analysis(
+                        LightAnalysisRecord(
+                            source_round=target_round,
+                            status="none" if signal == "none" else "signal",
+                            signal=signal,
+                            confidence=confidence,
+                            evidence=outcome.value.evidence,
+                            reminder=str(decision.get("reminder") or ""),
+                            analyzed_at=time.time(),
+                            prompt_version=str(outcome.trace.get("prompt_version") or ""),
+                            code_decision=decision,
+                        )
+                    )
                 last_model_trace = dict(outcome.trace)
                 steps.append(
                     {

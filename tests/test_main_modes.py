@@ -355,6 +355,116 @@ def test_light_reflection_records_none_as_a_visible_success(tmp_path, monkeypatc
     assert state.last_analysis_status == "none"
     assert state.last_analysis_signal == "none"
     assert state.last_analysis_confidence == "low"
+    assert len(state.light_analysis_history) == 1
+    assert state.light_analysis_history[0].source_round == 2
+    assert state.light_analysis_history[0].status == "none"
+
+
+def test_light_reflection_accumulates_current_cycle_and_flags_round_four(tmp_path, monkeypatch):
+    monkeypatch.setattr(main_impl, "get_astrbot_data_path", lambda: str(tmp_path))
+    plugin = main_impl.CompanionLiteV2Plugin(FakeContext(), {})
+    user_id = "test:private:tool-user"
+    observed = {}
+
+    async def analyze(_state, messages, source_round, relationship_role="unbound"):
+        observed[source_round] = [item["content"] for item in messages]
+        if source_round == 2:
+            evidence = LightEvidence("none", "low", "同一安全问题的自然追问")
+        else:
+            evidence = LightEvidence("one_sided", "medium", "拿完答案后连续切换独立任务")
+        return ReflectionOutcome(
+            evidence,
+            {
+                "kind": "light",
+                "prompt_version": "light-v5",
+                "model_tags": {
+                    "signal": evidence.signal,
+                    "confidence": evidence.confidence,
+                },
+            },
+        )
+
+    exchanges = [
+        ("无色无味气体有哪些可能", "可能是缺氧或一氧化碳"),
+        ("如果是有机蒸气呢", "需要考虑乙醚和卤代烃"),
+        ("怎么拒绝团建", "简短说明另有安排"),
+        ("常见硝化方式有哪些", "主要是混酸硝化"),
+    ]
+
+    async def run():
+        await plugin.initialize()
+        for round_number, (question, answer) in enumerate(exchanges, 1):
+            key = f"tool-{round_number}"
+            plugin.storage.claim_interaction(key, user_id, question)
+            plugin.storage.complete_interaction(key, user_id, answer, round_number)
+        plugin._save_state(RelationshipState(user_id=user_id, round_sequence=4))
+        plugin.reflection.analyze_light = analyze
+        assert await plugin.reflection_service.perform(user_id, 2, "light")
+        assert await plugin.reflection_service.perform(user_id, 4, "light")
+        state = await plugin._load_state(user_id)
+        await plugin.terminate()
+        return state
+
+    state = asyncio.run(run())
+    assert len(observed[2]) == 4
+    assert len(observed[4]) == 8
+    assert observed[4][0] == exchanges[0][0]
+    assert observed[4][-1] == exchanges[-1][1]
+    assert state.light_guidance is not None
+    assert state.light_guidance.signal == "one_sided"
+    assert state.light_guidance.reminder == "notice_pattern"
+    assert [item.source_round for item in state.light_analysis_history] == [2, 4]
+    assert state.light_analysis_history[-1].evidence == "拿完答案后连续切换独立任务"
+    assert state.light_analysis_history[-1].code_decision["reminder"] == "notice_pattern"
+
+
+def test_next_request_waits_for_due_light_analysis_before_context(tmp_path, monkeypatch):
+    monkeypatch.setattr(main_impl, "get_astrbot_data_path", lambda: str(tmp_path))
+    plugin = main_impl.CompanionLiteV2Plugin(
+        FakeContext(),
+        {"Basic_Settings": {"operation_mode": "active"}},
+    )
+    user_id = "test:FriendMessage:private"
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def analyze(_state, _messages, _source_round, relationship_role="unbound"):
+        entered.set()
+        await release.wait()
+        return ReflectionOutcome(
+            LightEvidence("one_sided", "medium", "连续切换独立任务"),
+            {
+                "kind": "light",
+                "prompt_version": "light-v5",
+                "model_tags": {"signal": "one_sided", "confidence": "medium"},
+            },
+        )
+
+    async def run():
+        await plugin.initialize()
+        for round_number in range(1, 5):
+            key = f"race-{round_number}"
+            plugin.storage.claim_interaction(key, user_id, f"new-task-{round_number}")
+            plugin.storage.complete_interaction(key, user_id, f"answer-{round_number}", round_number)
+        plugin._save_state(RelationshipState(user_id=user_id, round_sequence=4))
+        plugin.reflection.analyze_light = analyze
+        plugin.reflection_service.enqueue(user_id, 4, "light")
+        await entered.wait()
+
+        event = FakeEvent("race-current")
+        request = SimpleNamespace(prompt="fifth task", system_prompt="persona", extra_user_content_parts=None)
+        injecting = asyncio.create_task(plugin.inject_companion_context(event, request))
+        await asyncio.sleep(0)
+        assert not injecting.done()
+        release.set()
+        await injecting
+        state = await plugin._load_state(user_id)
+        await plugin.terminate()
+        return request, state
+
+    request, state = asyncio.run(run())
+    assert "本轮若仍是新的知识请求或任务，直接拒绝" in request.prompt
+    assert state.light_analysis_history[-1].source_round == 4
 
 
 def test_initialize_recovers_latest_unobserved_light_round(tmp_path, monkeypatch):
@@ -418,6 +528,27 @@ def test_sessions_api_uses_management_page_safety_ceiling(tmp_path, monkeypatch)
         assert result == {"sessions": [], "count": 0}
     finally:
         plugin.storage.close()
+
+
+def test_manual_deep_reflection_requires_completed_six_round_cycle(tmp_path, monkeypatch):
+    monkeypatch.setattr(main_impl, "get_astrbot_data_path", lambda: str(tmp_path))
+    monkeypatch.setattr(web_mod, "json_response", lambda payload: payload)
+    plugin = main_impl.CompanionLiteV2Plugin(FakeContext(), {})
+    user_id = "test:private:manual"
+    plugin._save_state(RelationshipState(user_id=user_id, round_sequence=3))
+    monkeypatch.setattr(web_mod, "request", SimpleNamespace(query={"user_id": user_id}))
+
+    async def run():
+        result = await plugin.webui.api_reflect()
+        plugin.storage.close()
+        return result
+
+    result = asyncio.run(run())
+    assert result == {
+        "ok": False,
+        "user_id": user_id,
+        "error": "no_completed_deep_cycle",
+    }
 
 
 def test_disabled_umo_skips_capture_injection_and_all_llm_analysis(tmp_path, monkeypatch):

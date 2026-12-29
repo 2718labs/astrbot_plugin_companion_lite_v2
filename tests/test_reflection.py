@@ -8,6 +8,7 @@ from astrbot_plugin_companion_lite_v2.llm.reflection import (
     DEEP_PROMPT_VERSION,
     DEEP_SYSTEM_PROMPT,
     LIGHT_PROMPT_VERSION,
+    LIGHT_SYSTEM_PROMPT,
     SEVERE_PROMPT_VERSION,
     LLMCallResult,
     RelationshipReflection,
@@ -70,6 +71,14 @@ def test_light_analysis_outputs_evidence_only_and_records_cache_usage():
     assert outcome.trace["prompt_version"] == LIGHT_PROMPT_VERSION
     assert outcome.trace["usage"]["cache_ratio"] == 0.8
     assert "prompt" not in outcome.trace
+
+
+def test_light_prompt_counts_independent_task_switches_without_agent_expression():
+    assert LIGHT_PROMPT_VERSION == "light-v5"
+    assert "即使 agent 没有追问或主动表达" in LIGHT_SYSTEM_PROMPT
+    assert "同一任务的自然追问、补充条件或修正不算切换任务" in LIGHT_SYSTEM_PROMPT
+    assert "至少三个彼此独立的任务主题" in LIGHT_SYSTEM_PROMPT
+    assert "confidence 至少为 medium" in LIGHT_SYSTEM_PROMPT
 
 
 def test_deep_analysis_rejects_posture_and_sanitizes_impression():

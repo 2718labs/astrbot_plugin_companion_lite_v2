@@ -370,6 +370,8 @@ class CompanionLiteV2Plugin(Star):
 
         await self._run_severe_precheck(user_id, text)
 
+        await self.reflection_service.ensure_latest_before_context(user_id)
+
         async with self._response_lock(user_id):
             if not self.storage.is_user_enabled(user_id):
                 return

@@ -65,7 +65,7 @@ def test_debug_page_is_self_contained_and_uses_plugin_bridge():
     assert "分析模型调用" not in text
     assert "处理状态" not in text
     assert 'role="switch"' in text
-    assert "如需启用，请前往“启停管理”" in text
+    assert "如需启用，请前往“相处设置”" in text
     assert 'const result = await apiPost(path("enabled"), {' in text
     assert "result?.enabled !== enabled" in text
     assert "result?.ok !== true" in text
@@ -104,7 +104,7 @@ def test_debug_page_has_accessible_management_view_and_row_toggles():
         "management-list",
     ):
         assert f'id="{element_id}"' in text
-    assert "会话功能启停" in text
+    assert "相处设置" in text
     assert "最近更新" in text
     assert "最后更新" in text
     assert 'data-status-filter="all"' in text
@@ -122,8 +122,8 @@ def test_debug_page_has_accessible_management_view_and_row_toggles():
     assert "批量关闭" not in text
     assert 'activeView === "profile" && input.value' in text
     assert "@media (max-width: 760px)" in text
-    assert ".management-table thead { display: none; }" in text
-    assert ".management-table-wrap { overflow: visible;" in text
+    assert 'class="session-card"' in text
+    assert 'class="preset-options" role="group"' in text
 
 
 def test_profile_view_uses_editorial_sections_and_preserves_interaction_state():
@@ -135,6 +135,8 @@ def test_profile_view_uses_editorial_sections_and_preserves_interaction_state():
     assert positions == sorted(positions)
     assert "Relationship portrait" in text
     assert "Interaction rhythm" in text
+    assert "小总结历史" in text
+    assert "state.light_analysis_history" in text
     assert "Semantic projection" in text
     assert "Conversation record" in text
     assert "Engineering diagnostics" in text

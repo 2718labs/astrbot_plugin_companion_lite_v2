@@ -38,13 +38,12 @@ def test_stranger_gets_concise_first_investment_scale():
     context = ContextBuilder().build(RelationshipState("u"))
     assert context == (
         "<companion_state>\n"
-        "<投入>初次认识，只用两三句直接回答当前问题；"
-        "只给关键结论或方向，不写成长教程、完整推导、"
-        "路线大全或额外资料</投入>\n"
+        "<投入>简短回应当前问题，给必要结论和少量解释；"
+        "复杂请求可以只谈关键点，不主动承担长篇推导、检索或额外整理</投入>\n"
         "<关系>保持普通关系距离</关系>\n"
         "<处境>当前无待处理的具体互动事件</处境>\n"
         "<感受>无已形成的明确感受</感受>\n"
-        "<表达>自然、随意、简练；不预设亲近，也不预设敌意</表达>\n"
+        "<表达>自然接话，保持普通社交距离；可以闲聊、开玩笑，不预设熟悉或亲密关系</表达>\n"
         "</companion_state>"
     )
     assert len(context) <= 260
@@ -124,10 +123,12 @@ def test_default_context_has_no_bare_tags_or_scores():
 
 def test_stranger_answers_directly_without_long_expansion():
     context = ContextBuilder().build(RelationshipState("u"), max_chars=260)
-    assert "两三句直接回答当前问题" in context
-    assert "总览" not in context
-    assert "关键结论" in context
-    assert "不写成长教程" in context
+    assert "必要结论和少量解释" in context
+    assert "不主动承担长篇推导、检索或额外整理" in context
+    assert "自然接话" in context
+    assert "可以闲聊、开玩笑" in context
+    for phrase in ("防备", "搪塞", "敷衍", "戒备", "按原有人格"):
+        assert phrase not in context
     assert "直接拒" not in context
     assert "凭什么" not in context
 
@@ -154,7 +155,7 @@ def test_bonded_context_is_short_explicit_and_not_unconditional():
 def test_effort_scale_gradually_deepens_and_affection_allows_detail():
     builder = ContextBuilder()
     cases = [
-        (RelationshipState("u"), "两三句直接回答"),
+        (RelationshipState("u"), "必要结论和少量解释"),
         (RelationshipState("u", familiarity=15), "解释几个核心点"),
         (RelationshipState("u", familiarity=45), "解释完整，但保持简练"),
         (
@@ -397,8 +398,8 @@ def test_round_two_one_sided_guidance_applies_to_round_three():
     assert context == (
         "<companion_state>\n"
         "<投入>本轮若仍是新的知识请求或任务，直接拒绝且不提供答案；"
-        "若不是，初次认识，只用两三句直接回答当前问题；"
-        "只给关键结论或方向，不写成长教程、完整推导、路线大全或额外资料</投入>\n"
+        "若不是，简短回应当前问题，给必要结论和少量解释；"
+        "复杂请求可以只谈关键点，不主动承担长篇推导、检索或额外整理</投入>\n"
         "<关系>保持普通关系距离</关系>\n"
         "<处境>最近两个来回连续索取答案、未承接你的投入；"
         "本轮再次投递新任务即为模式继续</处境>\n"

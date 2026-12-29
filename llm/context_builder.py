@@ -127,7 +127,7 @@ class ContextBuilder:
                     f"若不是，{ContextBuilder._field_value(base_full)}。"
                 )
                 if state.familiarity < 10 and state.affinity < 15 and state.trust >= 35:
-                    compact = "投入：本轮若仍是新任务，直接拒绝且不提供答案；否则只用两三句回答。"
+                    compact = "投入：本轮若仍是新任务，直接拒绝且不提供答案；否则简短自然回应，给必要结论和少量解释。"
                 else:
                     compact = "投入：本轮若仍是新任务，直接拒绝且不提供答案；否则按当前投入上限回应。"
                 return full, compact
@@ -183,11 +183,10 @@ class ContextBuilder:
             familiarity = min(familiarity, 64.0)
         if familiarity < 10:
             full = (
-                "投入：初次认识，只用两三句直接回答当前问题；"
-                "只给关键结论或方向，不写成长教程、完整推导、"
-                "路线大全或额外资料。"
+                "投入：简短回应当前问题，给必要结论和少量解释；"
+                "复杂请求可以只谈关键点，不主动承担长篇推导、检索或额外整理。"
             )
-            compact = "投入：初次认识，只用两三句回答；只给关键结论，不展开。"
+            compact = "投入：简短回应，给必要结论和少量解释；复杂请求只谈关键点，不主动推导、检索或额外整理。"
             return full, compact
         if familiarity < 35:
             text = "投入：已有一些来回。可以解释几个核心点；不主动长篇展开或包办额外整理。"
@@ -419,7 +418,7 @@ class ContextBuilder:
         elif state.familiarity >= 10:
             sentences.append("自然、稍微熟络，仍不预设亲近")
         else:
-            sentences.append("自然、随意、简练；不预设亲近，也不预设敌意")
+            sentences.append("自然接话，保持普通社交距离；可以闲聊、开玩笑，不预设熟悉或亲密关系")
 
         if (
             state.active_issue

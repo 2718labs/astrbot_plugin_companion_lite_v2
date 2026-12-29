@@ -2,6 +2,7 @@ from .commands import CommandsController
 from .models import (
     ActiveIssue,
     DeepEvidence,
+    LightAnalysisRecord,
     LightEvidence,
     LightGuidance,
     RelationshipState,
@@ -22,6 +23,7 @@ __all__ = [
     "ActiveIssue",
     "CommandsController",
     "DeepEvidence",
+    "LightAnalysisRecord",
     "LightEvidence",
     "LightGuidance",
     "PersonaResolution",

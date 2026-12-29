@@ -69,6 +69,8 @@ ANALYSIS_STATUSES = (
     "invalid",
     "interrupted",
 )
+LIGHT_HISTORY_STATUSES = ("signal", "none", "invalid")
+LIGHT_HISTORY_LIMIT = 8
 IMPRESSION_OPERATIONS = ("keep", "revise", "clear")
 SEVERE_ISSUES = {"degradation", "coercion"}
 
@@ -151,6 +153,48 @@ class LightGuidance:
         return guidance if guidance.signal != "none" else None
 
 
+@dataclass
+class LightAnalysisRecord:
+    source_round: int
+    status: str = "invalid"
+    signal: str = ""
+    confidence: str = ""
+    evidence: str = ""
+    reminder: str = ""
+    analyzed_at: float = 0.0
+    prompt_version: str = ""
+    code_decision: dict[str, Any] = field(default_factory=dict)
+
+    """一轮轻分析的可审计结果；与当前临时提醒分开保存，后续深分析不会覆盖。"""
+
+    def __post_init__(self) -> None:
+        self.source_round = max(0, _int(self.source_round))
+        self.status = self.status if self.status in LIGHT_HISTORY_STATUSES else "invalid"
+        self.signal = self.signal if self.signal in RELATION_SIGNALS else ""
+        self.confidence = self.confidence if self.confidence in LIGHT_CONFIDENCES else ""
+        self.evidence = clean_analysis_text(self.evidence, 80)
+        self.reminder = self.reminder if self.reminder in LIGHT_REMINDERS else ""
+        self.analyzed_at = max(0.0, _float(self.analyzed_at))
+        self.prompt_version = clean_analysis_text(self.prompt_version, 32)
+        self.code_decision = bounded_trace(self.code_decision, limit=1200)
+
+    @classmethod
+    def from_dict(cls, raw: Any) -> LightAnalysisRecord | None:
+        if not isinstance(raw, dict) or _int(raw.get("source_round")) <= 0:
+            return None
+        return cls(
+            source_round=_int(raw.get("source_round")),
+            status=str(raw.get("status") or "invalid"),
+            signal=str(raw.get("signal") or ""),
+            confidence=str(raw.get("confidence") or ""),
+            evidence=str(raw.get("evidence") or ""),
+            reminder=str(raw.get("reminder") or ""),
+            analyzed_at=_float(raw.get("analyzed_at")),
+            prompt_version=str(raw.get("prompt_version") or ""),
+            code_decision=raw.get("code_decision") or {},
+        )
+
+
 @dataclass(frozen=True)
 class SevereEvidence:
     signal: str = "none"
@@ -201,6 +245,7 @@ class RelationshipState:
     round_sequence: int = 0
     last_deep_round: int = 0
     light_guidance: LightGuidance | None = None
+    light_analysis_history: list[LightAnalysisRecord] = field(default_factory=list)
     last_analysis_kind: str = ""
     last_analysis_round: int = 0
     last_analysis_status: str = "never"
@@ -235,6 +280,13 @@ class RelationshipState:
             self.active_issue = ActiveIssue.from_dict(self.active_issue)
         if isinstance(self.light_guidance, dict):
             self.light_guidance = LightGuidance.from_dict(self.light_guidance)
+        history: list[LightAnalysisRecord] = []
+        if isinstance(self.light_analysis_history, list):
+            for item in self.light_analysis_history:
+                record = item if isinstance(item, LightAnalysisRecord) else LightAnalysisRecord.from_dict(item)
+                if record is not None:
+                    history.append(record)
+        self.light_analysis_history = history[-LIGHT_HISTORY_LIMIT:]
         self.impression = clean_impression(self.impression, 40)
         self.round_sequence = max(0, _int(self.round_sequence))
         self.last_deep_round = max(0, _int(self.last_deep_round))
@@ -284,6 +336,7 @@ class RelationshipState:
             round_sequence=_int(value.get("round_sequence")),
             last_deep_round=_int(value.get("last_deep_round")),
             light_guidance=LightGuidance.from_dict(value.get("light_guidance")),
+            light_analysis_history=value.get("light_analysis_history") or [],
             last_analysis_kind=str(value.get("last_analysis_kind") or ""),
             last_analysis_round=_int(value.get("last_analysis_round")),
             last_analysis_status=str(value.get("last_analysis_status") or "never"),
@@ -303,6 +356,13 @@ class RelationshipState:
             last_silence_event=value.get("last_silence_event"),
             silence_count=_int(value.get("silence_count")),
         )
+
+    def remember_light_analysis(self, record: LightAnalysisRecord) -> None:
+        """按轮次替换轻分析审计项并保留最近若干轮，重试不会制造重复记录。"""
+        retained = [item for item in self.light_analysis_history if item.source_round != record.source_round]
+        retained.append(record)
+        retained.sort(key=lambda item: item.source_round)
+        self.light_analysis_history = retained[-LIGHT_HISTORY_LIMIT:]
 
     @property
     def relationship_stage(self) -> str:
